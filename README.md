@@ -49,7 +49,8 @@ The original app scores about **8** as a baseline. A run also stops after 15 rou
 | Triage Agent (`agents/triage/`) | Output parsers, de-duplication, CWE / OWASP mapping, severity rubric |
 | Remediation Agent (`agents/remediation/`) | Reads code, applies a diff on `fix/<finding_id>`, rebuilds and restarts `:3001` |
 | Controller (`controller/`) | Plain Python, no LLM: scope guard, runs every tool, the verify step, the safety score and gates, the decision log, metrics |
-| `work/juice-shop/` | Gitignored copy of Juice Shop **v20.4.0** source that the agents patch, downloaded during setup. It has its own **local** git: `main` = untouched baseline, `hardened` = verified fixes, `fix/*` = attempts |
+| `target/juice-shop/` | Untouched copy of the Juice Shop **v20.4.0** source, committed in this repo (see `target/VENDORED.md`). Nobody edits it, by hand or by the agents |
+| `work/juice-shop/` | Gitignored copy of `target/juice-shop/` that the agents patch. It has its own **local** git: `main` = untouched baseline, `hardened` = verified fixes, `fix/*` = attempts |
 | `results/<run-id>/` | Committed evidence: exported patches and the run report |
 
 ### Target catalog
@@ -127,15 +128,12 @@ cp .env.example .env            # then fill in ANTHROPIC_API_KEY and the model n
 
 ### Make the working copy (:3001)
 
-The agents patch a local copy of the Juice Shop **v20.4.0** source. It is the same version as the Docker image on `:3000`, so both start from identical code. Download the release once and keep the tarball. Re-extract it before every clean run:
+The agents patch a local copy of the Juice Shop **v20.4.0** source. It is the same version as the Docker image on `:3000`, so both start from identical code. The source ships inside this repo in `target/juice-shop/`, so no download is needed. Copy it fresh before every clean run:
 
 ```bash
 cd ~/CYB_331_Agentic_Secure_Code_Review
-mkdir -p work
-[ -f work/juice-shop-v20.4.0.tar.gz ] || curl -L -o work/juice-shop-v20.4.0.tar.gz \
-    https://github.com/juice-shop/juice-shop/archive/refs/tags/v20.4.0.tar.gz
-rm -rf work/juice-shop && mkdir -p work/juice-shop
-tar -xzf work/juice-shop-v20.4.0.tar.gz -C work/juice-shop --strip-components=1
+rm -rf work/juice-shop && mkdir -p work
+cp -r target/juice-shop work/juice-shop
 cd work/juice-shop
 git init -b main && git add -A && git commit -qm "Baseline: Juice Shop v20.4.0"
 git switch -c hardened
@@ -194,7 +192,7 @@ _TODO: fill in from our final run._
 
 - **Two URLs only.** Tools may target only `http://127.0.0.1:3000` and `http://127.0.0.1:3001`, through catalog target ids. The controller enforces this in code; it doesn't rely on the prompt.
 - **No raw commands.** Agents pick tools and preset names; the wrappers build the command lines.
-- **Patches stay in `work/`.** Diffs apply only inside `work/juice-shop`, only on a `fix/` branch, and only in allowed source folders. The `main` branch there is the untouched baseline, and agent branches never go to GitHub. Only the exported patches and reports in `results/` are committed.
+- **Patches stay in `work/`.** Diffs apply only inside `work/juice-shop`, only on a `fix/` branch, and only in allowed source folders. `target/juice-shop` is never modified, the `main` branch in `work/` is the untouched baseline, and agent branches never go to GitHub. Only the exported patches and reports in `results/` are committed.
 - **No self-grading.** The controller runs every verification and computes the score; the Orchestrator can't declare ready unless all gates pass.
 - **Bounded runs.** There are caps on tool calls per turn, scans per run, fix attempts (two per finding), rounds and budget.
 - **No secrets in git.** The API key lives in a gitignored `.env`; only `.env.example` is committed.
@@ -210,4 +208,4 @@ _TODO: fill in from our final run._
 
 Contribution details: [CONTRIBUTIONS.md](CONTRIBUTIONS.md). Work goes through pull requests into `dev`; `main` only gets the milestone tags `v-midpoint` and `v-final`.
 
-Juice Shop is © 2014–2026 Bjoern Kimminich & the OWASP Juice Shop contributors, MIT License ([upstream repo](https://github.com/juice-shop/juice-shop)). This repo does not include Juice Shop's source; setup downloads it into the gitignored `work/` folder.
+Juice Shop is © 2014–2026 Bjoern Kimminich & the OWASP Juice Shop contributors, MIT License ([upstream repo](https://github.com/juice-shop/juice-shop)). An unmodified copy of its v20.4.0 source is included in `target/juice-shop/` under that license (the upstream `LICENSE` file is kept).

@@ -12,7 +12,7 @@ logs/*
 !logs/.gitkeep
 !logs/sample_run/
 
-# --- the agents' working copy of Juice Shop: downloaded during setup ---
+# --- the agents' working copy of Juice Shop: copied from target/ during setup ---
 work/
 *.sqlite
 
