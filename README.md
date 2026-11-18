@@ -201,10 +201,10 @@ _TODO: fill in from our final run._
 
 | Member | Role | Branch |
 |---|---|---|
-| _name_ | R1 — Scanning Agent & Environment | `scanning-agent` |
-| _name_ | R2 — Triage Agent & Safety Score | `triage-agent` |
-| _name_ | R3 — Remediation Agent | `remediation-agent` |
-| _name_ | R4 — Orchestrator & Controller | `orchestrator` |
+| Chase Hanavan | R1 — Scanning Agent & Environment | `scanning-agent` |
+| JT Depke | R2 — Triage Agent & Safety Score | `triage-agent` |
+| Kris Kuusik | R3 — Remediation Agent | `remediation-agent` |
+| Eric Bucher | R4 — Orchestrator & Controller | `orchestrator` |
 
 Contribution details: [CONTRIBUTIONS.md](CONTRIBUTIONS.md). Work goes through pull requests into `dev`; `main` only gets the milestone tags `v-midpoint` and `v-final`.
 
