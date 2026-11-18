@@ -12,9 +12,8 @@ logs/*
 !logs/.gitkeep
 !logs/sample_run/
 
-# --- the agent's working copy: rebuilt from target/ each run ---
+# --- the agents' working copy of Juice Shop: copied from target/ during setup ---
 work/
-target/juice-shop/node_modules/
 *.sqlite
 
 # --- VM exports and big binaries ---
