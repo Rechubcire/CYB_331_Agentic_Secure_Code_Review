@@ -3,7 +3,6 @@
 /agents/scanning/      @r1-username
 /agents/triage/        @r2-username
 /agents/remediation/   @r3-username
-/target/               @r3-username
 /results/              @r3-username
 /agents/orchestrator/  @r4-username
 /controller/           @r4-username
