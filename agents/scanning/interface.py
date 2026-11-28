@@ -1,5 +1,6 @@
 from agents.scanning.agent import ScanningAgent
 from agents.scanning.scanner import process_scan_output
+from agents.scanning.catalog import validate_selection, get_coverage
 
 
 class ScanningInterface:
@@ -20,6 +21,8 @@ class ScanningInterface:
         timed_out=False,
         duration_s=0.0,
     ):
+        validate_selection(tool, target_id)
+
         result = process_scan_output(
             tool=tool,
             stdout=stdout,
@@ -43,6 +46,7 @@ class ScanningInterface:
         return {
             "agent": "scanning",
             "summary": self.agent.summarize_results(),
+            "coverage": get_coverage(self.agent.get_history()),
             "scan_history": self.agent.get_history(),
             "observations": self.agent.collect_observations(),
             "decisions": self.agent.get_decisions(),
