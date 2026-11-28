@@ -9,7 +9,15 @@ _One paragraph: the agents, the loop, what the demo shows._
 _Diagram (docs/architecture.png) + one line per component._
 
 ## Requirements
-_Hypervisor, VM image or OS version, tool versions (pinned), LLM API key._
+Ubuntu  24.02.2 LTS
+Python  3.12.2
+Node.js  22.23.5
+npm  11.21.3
+Docker  29.1.3
+OWASP Juice Shop  20.4.0
+sqlmap  1.8.4 stable
+Dalfox  3.3.0 (Snap revision 1767)
+fuxploider  Commit '75a81fffc784205b23a9237be7ef295ddbcc6ab2'
 
 ## Setup
 _A: import the .ova. B: step-by-step install, every command in order._
