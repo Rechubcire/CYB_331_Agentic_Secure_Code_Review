@@ -1,5 +1,3 @@
-import json
-
 from agents.scanning.tool_result import ToolResult
 
 
@@ -9,27 +7,11 @@ def parse_browser_output(
     return_code=0,
     timed_out=False,
 ):
-    """Process a browser connectivity report."""
-
-    status = "failed"
-
-    if timed_out:
-        status = "timeout"
-    elif return_code == 0:
-        try:
-            report = json.loads(stdout)
-
-            if isinstance(report, dict):
-                if report.get("loaded") is True:
-                    if report.get("status_code") == 200:
-                        status = "completed"
-
-        except (ValueError, TypeError):
-            pass
+    """Preserve browser evidence without claiming XSS verification."""
 
     return ToolResult(
         tool="browser_check",
-        status=status,
+        status="timeout" if timed_out else "failed",
         findings=[],
         stdout=stdout,
         stderr=stderr,
