@@ -1,0 +1,26 @@
+{
+    "sqli-login": {
+        "category": "SQL injection",
+        "tools": ["sqlmap"]
+    },
+    "sqli-search": {
+        "category": "SQL injection",
+        "tools": ["sqlmap"]
+    },
+    "xss-search": {
+        "category": "XSS",
+        "tools": ["dalfox", "browser_check"]
+    },
+    "xss-track": {
+        "category": "XSS",
+        "tools": ["dalfox", "browser_check"]
+    },
+    "xss-product": {
+        "category": "XSS",
+        "tools": ["browser_check"]
+    },
+    "upload": {
+        "category": "Unsafe file upload",
+        "tools": ["fuxploider"]
+    }
+}
