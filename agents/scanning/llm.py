@@ -51,7 +51,7 @@ def analyze_observations(observations, client=None):
 
     response = client.messages.create(
         model=model,
-        max_tokens=512,
+        max_tokens=1024,
         system=SYSTEM_PROMPT,
         messages=[
             {
