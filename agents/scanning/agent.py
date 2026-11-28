@@ -2,6 +2,8 @@ from pathlib import Path
 
 from agents.scanning.observation_handler import process_observation
 from agents.scanning.tool_result import ToolResult
+from agents.scanning.llm import analyze_observations
+from agents.scanning.evidence import load_evidence
 
 
 class ScanningAgent:
@@ -19,8 +21,6 @@ class ScanningAgent:
         reason,
         duration_s=0.0,
     ):
-        """Process a completed tool result."""
-
         if not isinstance(result, ToolResult):
             raise TypeError("Expected a ToolResult")
 
@@ -37,16 +37,12 @@ class ScanningAgent:
 
         self.scan_history.append(record)
 
-        return record
+        return record.copy()
 
     def get_history(self):
-        """Return the recorded observations."""
-
         return [record.copy() for record in self.scan_history]
 
     def summarize_results(self):
-        """Summarize the agent's recorded observations."""
-
         summary = {
             "total_scans": len(self.scan_history),
             "findings": 0,
@@ -65,3 +61,31 @@ class ScanningAgent:
                 summary["errors"] += 1
 
         return summary
+
+    def collect_observations(self):
+        """Collect records and their supporting evidence."""
+
+        observations = []
+
+        for record in self.get_history():
+            evidence = load_evidence(record["raw_file"])
+
+            observations.append({
+                "record": record,
+                "evidence": {
+                    "status": evidence.get("status"),
+                    "findings": evidence.get("findings", []),
+                    "return_code": evidence.get("return_code"),
+                },
+            })
+
+        return observations
+
+    def analyze_results(self, client=None):
+        if not self.scan_history:
+            return "No observations available for analysis."
+
+        return analyze_observations(
+            self.collect_observations(),
+            client=client,
+        )
