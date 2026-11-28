@@ -1,6 +1,10 @@
 from agents.scanning.agent import ScanningAgent
 from agents.scanning.scanner import process_scan_output
-from agents.scanning.catalog import validate_selection, get_coverage
+from agents.scanning.catalog import (
+    TARGET_CATALOG,
+    validate_selection,
+    get_coverage,
+)
 
 
 class ScanningInterface:
@@ -8,6 +12,46 @@ class ScanningInterface:
 
     def __init__(self, evidence_dir):
         self.agent = ScanningAgent(evidence_dir)
+
+    def get_target(self, target_id):
+        """Return the configuration for an assigned target."""
+
+        if target_id not in TARGET_CATALOG:
+            raise ValueError("Unknown target identifier")
+
+        target = TARGET_CATALOG[target_id]
+
+        return {
+            "target_id": target_id,
+            "category": target["category"],
+            "tools": list(target["tools"]),
+        }
+
+    def get_target_report(self, target_id):
+        """Return collected evidence for one catalog target."""
+
+        target = self.get_target(target_id)
+
+        observations = [
+            item
+            for item in self.agent.collect_observations()
+            if item["record"]["target_id"] == target_id
+        ]
+
+        coverage = [
+            item
+            for item in get_coverage(self.agent.get_history())
+            if item["target_id"] == target_id
+        ]
+
+        return {
+            "target": target,
+            "observations": observations,
+            "coverage": coverage,
+            "review_complete": all(
+                item["reviewed"] for item in coverage
+            ),
+        }
 
     def submit_result(
         self,
