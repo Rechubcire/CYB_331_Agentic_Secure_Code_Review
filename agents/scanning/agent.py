@@ -4,6 +4,7 @@ from agents.scanning.observation_handler import process_observation
 from agents.scanning.tool_result import ToolResult
 from agents.scanning.llm import analyze_observations
 from agents.scanning.evidence import load_evidence
+from agents.scanning.decision import make_decision, log_decision
 
 
 class ScanningAgent:
@@ -12,6 +13,7 @@ class ScanningAgent:
     def __init__(self, evidence_dir):
         self.evidence_dir = Path(evidence_dir)
         self.scan_history = []
+        self.decision_history = []
 
     def record_result(
         self,
@@ -63,8 +65,6 @@ class ScanningAgent:
         return summary
 
     def collect_observations(self):
-        """Collect records and their supporting evidence."""
-
         observations = []
 
         for record in self.get_history():
@@ -89,3 +89,27 @@ class ScanningAgent:
             self.collect_observations(),
             client=client,
         )
+
+    def decide(self, client=None):
+        """Request and record an evidence-review decision."""
+
+        decision = make_decision(
+            self.collect_observations(),
+            client=client,
+        )
+
+        record = log_decision(
+            decision,
+            self.evidence_dir,
+            step=len(self.decision_history) + 1,
+        )
+
+        self.decision_history.append(record)
+
+        return record.copy()
+
+    def get_decisions(self):
+        return [
+            decision.copy()
+            for decision in self.decision_history
+        ]
