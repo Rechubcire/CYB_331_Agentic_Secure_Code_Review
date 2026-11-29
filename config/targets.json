@@ -46,6 +46,10 @@
     },
     "upload": {
         "category": "Unsafe file upload",
-        "tools": ["fuxploider"]
+        "tools": ["fuxploider"],
+        "endpoint": {
+            "form_action": "/file-upload",
+            "input_name": "file"
+        }
     }
 }

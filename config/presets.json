@@ -7,5 +7,8 @@
         "confirm": ["--level", "1", "--risk", "1"],
         "deep": ["--level", "3", "--risk", "2"],
         "schema": ["--level", "3", "--risk", "2", "--tables", "--dump", "--exclude-sysdbs"]
+    },
+    "fuxploider": {
+        "common-extensions": ["-n", "15", "--not-regex", "\"error\"", "--true-regex", ".+"]
     }
 }
