@@ -1,12 +1,21 @@
 """Tool schemas exposed to the Scanning Agent's LLM turn.
 
 Only tools with a working wrapper are listed. Add an entry here (and a
-matching branch in turn.py) once run_dalfox / run_fuxploider /
-browser_xss_check exist — the loop itself does not need to change.
+matching branch in turn.py's _execute_tool) once a new wrapper exists --
+the loop itself does not need to change.
 """
 
 SQLI_TARGETS = ["sqli-login", "sqli-search"]
 SQLMAP_PRESETS = ["confirm", "deep", "schema"]
+
+DALFOX_TARGETS = ["xss-search", "xss-track"]
+DALFOX_PRESETS = ["params", "js-analysis"]
+
+UPLOAD_TARGETS = ["upload"]
+FUXPLOIDER_PRESETS = ["common-extensions"]
+
+BROWSER_TARGETS = ["xss-search", "xss-track", "xss-product"]
+PAYLOAD_IDS = ["iframe-alert", "img-onerror", "script-tag"]
 
 SCANNING_TOOLS = [
     {
@@ -20,16 +29,67 @@ SCANNING_TOOLS = [
         "input_schema": {
             "type": "object",
             "properties": {
-                "target_id": {
-                    "type": "string",
-                    "enum": SQLI_TARGETS,
-                },
-                "preset": {
-                    "type": "string",
-                    "enum": SQLMAP_PRESETS,
-                },
+                "target_id": {"type": "string", "enum": SQLI_TARGETS},
+                "preset": {"type": "string", "enum": SQLMAP_PRESETS},
             },
             "required": ["target_id", "preset"],
+        },
+    },
+    {
+        "name": "run_dalfox",
+        "description": (
+            "Run dalfox against one catalog XSS target to look for "
+            "reflected payloads in the raw HTTP response. Dalfox cannot "
+            "see client-side-rendered Angular routes execute, so a clean "
+            "dalfox result on an Angular route does not rule out XSS -- "
+            "use run_browser_check for that."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "target_id": {"type": "string", "enum": DALFOX_TARGETS},
+                "preset": {"type": "string", "enum": DALFOX_PRESETS},
+            },
+            "required": ["target_id", "preset"],
+        },
+    },
+    {
+        "name": "run_fuxploider",
+        "description": (
+            "Run fuxploider against the file upload target to find out "
+            "which file extensions the upload endpoint accepts. The "
+            "'common-extensions' preset tests fuxploider's own built-in "
+            "set of common extensions and reports exactly which ones the "
+            "server accepted."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "target_id": {"type": "string", "enum": UPLOAD_TARGETS},
+                "preset": {"type": "string", "enum": FUXPLOIDER_PRESETS},
+            },
+            "required": ["target_id", "preset"],
+        },
+    },
+    {
+        "name": "run_browser_check",
+        "description": (
+            "Launch a real headless browser against one catalog XSS "
+            "target with a specific payload and report whether it "
+            "actually EXECUTED (a JS dialog fired) -- not merely whether "
+            "it appears in the page. This is the only tool that can "
+            "confirm XSS on client-side-rendered Angular routes, where "
+            "dalfox cannot see execution happen. Try a different "
+            "payload_id on the same target before giving up if one "
+            "payload does not fire."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "target_id": {"type": "string", "enum": BROWSER_TARGETS},
+                "payload_id": {"type": "string", "enum": PAYLOAD_IDS},
+            },
+            "required": ["target_id", "payload_id"],
         },
     },
 ]

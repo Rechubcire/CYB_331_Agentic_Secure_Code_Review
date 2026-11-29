@@ -16,7 +16,20 @@ from dotenv import load_dotenv
 
 from agents.scanning.scanner import process_scan_output
 from agents.scanning.sqlmap_wrapper import run_sqlmap
-from agents.scanning.tools import SCANNING_TOOLS, SQLI_TARGETS, SQLMAP_PRESETS
+from agents.scanning.dalfox_wrapper import run_dalfox
+from agents.scanning.fuxploider_wrapper import run_fuxploider
+from agents.scanning.browser_check import run_browser_check
+from agents.scanning.tools import (
+    SCANNING_TOOLS,
+    SQLI_TARGETS,
+    SQLMAP_PRESETS,
+    DALFOX_TARGETS,
+    DALFOX_PRESETS,
+    UPLOAD_TARGETS,
+    FUXPLOIDER_PRESETS,
+    BROWSER_TARGETS,
+    PAYLOAD_IDS,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -32,8 +45,9 @@ what you have seen so far in this turn. Call exactly one tool per
 reply.
 
 Adaptation rule: if a tool finds nothing on a target you still
-suspect, try a deeper preset on the SAME target before moving on.
-Do not repeat an identical call that already ran.
+suspect, try a deeper preset (or a different payload, for the browser
+check) on the SAME target before moving on. Do not repeat an
+identical call that already ran.
 
 When every target in your focus has a confirmed result, or you have
 tried all presets available to you on it, stop calling tools and
@@ -69,37 +83,99 @@ def _assistant_block(response):
     return {"role": "assistant", "content": content}
 
 
-def _execute_tool(name, tool_input, instance, raw_root, step):
-    """The one gate every tool call passes through in this turn."""
-    if name != "run_sqlmap":
-        return {"error": f"unknown tool: {name}"}
-
-    target_id = tool_input.get("target_id")
-    preset = tool_input.get("preset")
-
-    if target_id not in SQLI_TARGETS:
-        return {"error": f"target not allowed for run_sqlmap: {target_id}"}
-    if preset not in SQLMAP_PRESETS:
-        return {"error": f"unknown preset: {preset}"}
-
-    raw_dir = raw_root / f"S-{step:03d}"
-    raw_dir.mkdir(parents=True, exist_ok=False)
-
-    result = run_sqlmap(target_id, preset, instance, raw_dir)
+def _cli_tool_summary(result, target_id, preset):
+    """Shared tail for the three subprocess-backed tools (sqlmap,
+    dalfox, fuxploider), which all return a ToolResult carrying raw
+    stdout/stderr that process_scan_output re-parses into findings.
+    """
     outcome = process_scan_output(
         tool=result.tool,
         stdout=result.stdout,
         stderr=result.stderr,
         return_code=result.return_code,
     )
-
     return {
-        "tool": "sqlmap",
+        "tool": result.tool,
         "target_id": target_id,
         "preset": preset,
         "status": outcome.status,
         "findings": outcome.findings,
     }
+
+
+def _execute_tool(name, tool_input, instance, raw_root, step):
+    """The one gate every tool call passes through in this turn."""
+    target_id = tool_input.get("target_id")
+
+    if name == "run_sqlmap":
+        preset = tool_input.get("preset")
+        if target_id not in SQLI_TARGETS:
+            return {"error": f"target not allowed for run_sqlmap: {target_id}"}
+        if preset not in SQLMAP_PRESETS:
+            return {"error": f"unknown preset: {preset}"}
+
+        raw_dir = raw_root / f"S-{step:03d}"
+        raw_dir.mkdir(parents=True, exist_ok=False)
+
+        result = run_sqlmap(target_id, preset, instance, raw_dir)
+        return _cli_tool_summary(result, target_id, preset)
+
+    if name == "run_dalfox":
+        preset = tool_input.get("preset")
+        if target_id not in DALFOX_TARGETS:
+            return {"error": f"target not allowed for run_dalfox: {target_id}"}
+        if preset not in DALFOX_PRESETS:
+            return {"error": f"unknown preset: {preset}"}
+
+        run_id = f"D-{step:03d}"
+        result = run_dalfox(target_id, preset, instance, run_id)
+        return _cli_tool_summary(result, target_id, preset)
+
+    if name == "run_fuxploider":
+        preset = tool_input.get("preset")
+        if target_id not in UPLOAD_TARGETS:
+            return {"error": f"target not allowed for run_fuxploider: {target_id}"}
+        if preset not in FUXPLOIDER_PRESETS:
+            return {"error": f"unknown preset: {preset}"}
+
+        result = run_fuxploider(target_id, preset, instance)
+        return _cli_tool_summary(result, target_id, preset)
+
+    if name == "run_browser_check":
+        payload_id = tool_input.get("payload_id")
+        if target_id not in BROWSER_TARGETS:
+            return {"error": f"target not allowed for run_browser_check: {target_id}"}
+        if payload_id not in PAYLOAD_IDS:
+            return {"error": f"unknown payload_id: {payload_id}"}
+
+        try:
+            check = run_browser_check(target_id, payload_id, instance)
+        except Exception as exc:
+            return {
+                "tool": "browser_check",
+                "target_id": target_id,
+                "payload_id": payload_id,
+                "status": "failed",
+                "findings": [],
+                "error": str(exc),
+            }
+
+        findings = (
+            [{
+                "vulnerability": "XSS payload executed in browser",
+                "payload_id": payload_id,
+            }]
+            if check["fired"] else []
+        )
+        return {
+            "tool": "browser_check",
+            "target_id": target_id,
+            "payload_id": payload_id,
+            "status": "completed",
+            "findings": findings,
+        }
+
+    return {"error": f"unknown tool: {name}"}
 
 
 def run_scanning_turn(
