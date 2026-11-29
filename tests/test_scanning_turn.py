@@ -10,7 +10,9 @@ class FakeMessages:
         self.calls = []
 
     def create(self, **kwargs):
-        self.calls.append(kwargs)
+        snapshot = dict(kwargs)
+        snapshot["messages"] = list(kwargs["messages"])  # freeze: messages keeps mutating after this call
+        self.calls.append(snapshot)
         return self._responses.pop(0)
 
 
