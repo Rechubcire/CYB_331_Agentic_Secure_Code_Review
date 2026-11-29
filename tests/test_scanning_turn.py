@@ -303,3 +303,37 @@ def test_scan_ids_persist_across_calls_sharing_one_state(monkeypatch, tmp_path):
     assert len(shared_state["scans"]) == 3
     assert shared_state["scans"][-1]["id"] == "S-003"
 
+
+def test_scan_budget_refuses_before_running_when_counters_at_max(monkeypatch, tmp_path):
+    """Section 5's execute(): 'IF tool is a scanner AND counters.scans
+    >= limits.max_scans: REFUSE "scan budget used up"' -- a whole-run
+    ceiling (Section 3.1: limits.max_scans = 60), separate from the
+    per-turn tool-call budget, and listed by name in Section 19's test
+    table ("execute(): wrong agent, bad args, scan budget, no attempts
+    left"). Must refuse BEFORE start_scan, so no scan id is consumed.
+    """
+    monkeypatch.setattr(turn_module, "run_sqlmap", fake_run_sqlmap)
+
+    shared_state = turn_module._new_state()
+    shared_state["counters"]["scans"] = turn_module.MAX_SCANS
+
+    fake_client = FakeClient([
+        response([
+            text_block("Trying one more scan."),
+            tool_use_block("t1", "run_sqlmap", {"target_id": "sqli-search", "preset": "confirm"}),
+        ]),
+        response([text_block("Stopping.")]),
+    ])
+
+    result = run_scanning_turn(
+        focus=["sqli-search"],
+        instance="original",
+        raw_root=tmp_path,
+        state=shared_state,
+        client=fake_client,
+    )
+
+    assert result["calls"][0]["result"]["error"] == "scan budget used up"
+    assert shared_state["scans"] == []
+
+

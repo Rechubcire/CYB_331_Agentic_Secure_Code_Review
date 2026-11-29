@@ -248,11 +248,13 @@ def _execute_tool(name, tool_input, state, instance, raw_root, reason, focus):
     turn's local stand-in for controller/execute's TRY/ON timeout/ON
     exception handling (Section 5), plus each wrapper's own
     start_scan/finish_scan call (Section 9.7). A validation failure
-    (bad target/preset) never reaches start_scan, matching execute()'s
-    own REFUSE-before-running semantics -- it never consumes a scan id.
-    If the wrapper itself raises, the scan stays started-but-unfinished
-    (no outcome/duration recorded), mirroring the doc's own ordering
-    (start_scan runs before the part of the wrapper that can fail).
+    (bad target/preset, or the whole-run scan budget from Section 5/
+    3.1's limits.max_scans) never reaches start_scan, matching
+    execute()'s own REFUSE-before-running semantics -- it never
+    consumes a scan id. If the wrapper itself raises, the scan stays
+    started-but-unfinished (no outcome/duration recorded), mirroring
+    the doc's own ordering (start_scan runs before the part of the
+    wrapper that can fail).
     """
     target_id = tool_input.get("target_id")
 
@@ -262,6 +264,8 @@ def _execute_tool(name, tool_input, state, instance, raw_root, reason, focus):
             return {"error": f"target not allowed for run_sqlmap: {target_id}"}
         if preset not in SQLMAP_PRESETS:
             return {"error": f"unknown preset: {preset}"}
+        if state["counters"]["scans"] >= MAX_SCANS:
+            return {"error": "scan budget used up"}
         scan = start_scan(state, "sqlmap", target_id, preset, instance, reason, raw_root)
         try:
             summary = run_sqlmap(target_id, preset, instance, scan["raw_dir"])
@@ -276,6 +280,8 @@ def _execute_tool(name, tool_input, state, instance, raw_root, reason, focus):
             return {"error": f"target not allowed for run_dalfox: {target_id}"}
         if preset not in DALFOX_PRESETS:
             return {"error": f"unknown preset: {preset}"}
+        if state["counters"]["scans"] >= MAX_SCANS:
+            return {"error": "scan budget used up"}
         scan = start_scan(state, "dalfox", target_id, preset, instance, reason, raw_root)
         try:
             # Dalfox is installed via snap; strict confinement forces its
@@ -296,6 +302,8 @@ def _execute_tool(name, tool_input, state, instance, raw_root, reason, focus):
             return {"error": f"target not allowed for run_fuxploider: {target_id}"}
         if preset not in FUXPLOIDER_PRESETS:
             return {"error": f"unknown preset: {preset}"}
+        if state["counters"]["scans"] >= MAX_SCANS:
+            return {"error": "scan budget used up"}
         scan = start_scan(state, "fuxploider", target_id, preset, instance, reason, raw_root)
         try:
             summary = run_fuxploider(target_id, preset, instance, raw_dir=scan["raw_dir"])
@@ -310,6 +318,8 @@ def _execute_tool(name, tool_input, state, instance, raw_root, reason, focus):
             return {"error": f"target not allowed for browser_xss_check: {target_id}"}
         if payload_id not in PAYLOAD_IDS:
             return {"error": f"unknown payload_id: {payload_id}"}
+        if state["counters"]["scans"] >= MAX_SCANS:
+            return {"error": "scan budget used up"}
         scan = start_scan(state, "browser_check", target_id, payload_id, instance, reason, raw_root)
         try:
             summary = run_browser_check(target_id, payload_id, instance, raw_dir=scan["raw_dir"])
