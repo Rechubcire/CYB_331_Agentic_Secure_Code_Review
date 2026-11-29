@@ -72,9 +72,14 @@ def size_probe(instance):
     }
 
 
-def run_fuxploider(target_id, preset, instance):
+def run_fuxploider(target_id, preset, instance, raw_dir=None):
     """Run fuxploider (or the direct size probe) and return the
     Section 9.4 summary shape. Raises TimeoutError on a timeout.
+
+    raw_dir, if given, gets the raw stdout/stderr saved to
+    raw_dir/out.txt (Section 9.4: "output to scan.raw_dir/out.txt") --
+    only for the real fuxploider run, not the size probe (the doc's
+    size_probe pseudocode doesn't mention raw output at all).
     """
     if target_id not in UPLOAD_TARGETS:
         raise ValueError(f"fuxploider is not used on target: {target_id}")
@@ -97,6 +102,11 @@ def run_fuxploider(target_id, preset, instance):
         )
     except subprocess.TimeoutExpired as exc:
         raise TimeoutError(f"fuxploider timed out after {FUXPLOIDER_TIMEOUT_S}s") from exc
+
+    if raw_dir is not None:
+        (Path(raw_dir) / "out.txt").write_text(
+            completed.stdout + "\n" + completed.stderr, encoding="utf-8"
+        )
 
     return parse_fuxploider_output(
         stdout=completed.stdout,

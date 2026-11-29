@@ -52,7 +52,20 @@ def _watch_for_dialog(page):
     return fired
 
 
-def run_browser_check(target_id, payload_id, instance):
+def _save_screenshot(page, raw_dir):
+    """Section 9.5: SAVE screenshot to scan.raw_dir/page.png. Best
+    effort -- a screenshot failure (page/browser already in a bad
+    state) should never be the reason a real result gets lost.
+    """
+    if raw_dir is None:
+        return
+    try:
+        page.screenshot(path=str(Path(raw_dir) / "page.png"))
+    except Exception:
+        pass
+
+
+def run_browser_check(target_id, payload_id, instance, raw_dir=None):
     """Run the browser check. Returns a dict: fired, payload_id, outcome."""
     if target_id not in XSS_TARGETS:
         raise ValueError(f"browser_check is not used on target: {target_id}")
@@ -84,6 +97,7 @@ def run_browser_check(target_id, payload_id, instance):
                     _dismiss_overlay(page)
                     page.get_by_text(product_name).first.click(timeout=5000)
                     page.wait_for_timeout(1500)
+                    _save_screenshot(page, raw_dir)
                 finally:
                     browser.close()
         finally:
@@ -108,6 +122,7 @@ def run_browser_check(target_id, payload_id, instance):
                 page.goto(url, timeout=BROWSER_CHECK_TIMEOUT_MS, wait_until="networkidle")
             except Exception:
                 pass
+            _save_screenshot(page, raw_dir)
         finally:
             browser.close()
 

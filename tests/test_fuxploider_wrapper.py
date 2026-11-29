@@ -90,3 +90,28 @@ def test_size_probe_posts_the_real_150kb_fixture(mock_post):
     filename, content, mime = kwargs["files"]["file"]
     assert mime == "application/pdf"
     assert len(content) == 150_000
+
+
+@patch("agents.scanning.fuxploider_wrapper.subprocess.run")
+def test_run_fuxploider_writes_raw_output_when_raw_dir_given(mock_run, tmp_path):
+    mock_run.return_value = MagicMock(
+        stdout=(
+            "DEBUG - Sending file tmpabc.pdf with mime type: application/pdf\n"
+            "INFO - \x1b[1m\x1b[42mExtension pdf seems valid for this form.\x1b[m\n"
+            "### Tried 1 extensions,  1 are valid.\n"
+        ),
+        stderr="", returncode=0,
+    )
+    run_fuxploider("upload", "types", "original", raw_dir=tmp_path)
+    out_file = tmp_path / "out.txt"
+    assert out_file.exists()
+    assert "seems valid" in out_file.read_text()
+
+
+@patch("agents.scanning.fuxploider_wrapper.subprocess.run")
+def test_run_fuxploider_raw_dir_is_optional(mock_run):
+    mock_run.return_value = MagicMock(
+        stdout="INFO - ### Tried 0 extensions,  0 are valid.\n", stderr="", returncode=0,
+    )
+    result = run_fuxploider("upload", "types", "original")
+    assert "outcome" in result

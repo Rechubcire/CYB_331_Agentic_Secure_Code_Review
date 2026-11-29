@@ -3,16 +3,20 @@
 Section 9.7 describes scanning_turn() as a thin wrapper around a
 SHARED run_agent_turn() living in controller/agent_loop.py (Section
 6.2), with every tool call routed through controller/execute.py
-(Section 5) -- both R4's files, neither built yet. Until they exist,
-this module stands in for both: run_scanning_turn() below mirrors
-Section 6.2's loop shape (and Section 5's execute() error handling) on
-its own, scoped to just the Scanning Agent's four tools plus
-get_state_summary. Once controller/agent_loop.py and execute.py land,
-this should collapse into the thin wrapper the doc actually specifies.
+(Section 5), and start_scan/finish_scan (also Section 9.7) recording
+each scan against controller/state.py's shared state.scans. None of
+those three controller files exist yet (confirmed: orchestrator's own
+branch doesn't have them either -- see agents/orchestrator/* instead).
+Until they exist, this module stands in for all of it: run_scanning_turn
+mirrors Section 6.2's loop shape, _execute_tool mirrors Section 5's
+execute() error handling, and start_scan/finish_scan/_new_state mirror
+Section 9.7/3.2's state-tracking -- all scoped to a single turn, since
+there's no persistent, cross-turn state object to hook into yet.
 """
 
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 
 from anthropic import Anthropic, APIError
@@ -44,9 +48,7 @@ MAX_STEPS_PER_SCAN_CALL = 8
 MAX_LLM_CALLS_PER_TURN = 12
 
 # limits.max_scans -- a whole-run budget. Without controller/state.py's
-# cross-turn counters, this can only be approximated turn-locally (see
-# _state_summary below) -- a real, documented limitation, not a guess
-# dressed up as the real thing.
+# cross-turn counters, this can only be approximated turn-locally.
 MAX_SCANS = 60
 
 SYSTEM_PROMPT = """\
@@ -72,23 +74,88 @@ reply DONE with a short summary of what you found.
 """
 
 
-def _state_summary(focus, instance, calls):
+def _new_state():
+    """A turn-local stand-in for controller/state.py's shared state
+    object (Section 3.2) -- only the two fields start_scan/finish_scan/
+    get_state_summary actually touch.
+    """
+    return {"scans": [], "counters": {"scans": 0}}
+
+
+def start_scan(state, tool, target_id, preset_or_payload_id, instance, reason, raw_root):
+    """Section 9.7: record a scan before running it. One shared
+    sequential id counter across every tool (a sqlmap scan can be
+    S-001 and the very next scan, even if it's dalfox, is S-002) --
+    not a separate counter per tool.
+    """
+    scan_id = f"S-{len(state['scans']) + 1:03d}"
+    raw_dir = raw_root / scan_id
+    raw_dir.mkdir(parents=True, exist_ok=False)
+    scan = {
+        "id": scan_id,
+        "tool": tool,
+        "target_id": target_id,
+        "preset_or_payload_id": preset_or_payload_id,
+        "instance": instance,
+        "reason": reason,
+        "started_at": datetime.now(timezone.utc),
+        "raw_dir": raw_dir,
+        "raw_root": raw_root,
+    }
+    state["counters"]["scans"] += 1
+    state["scans"].append(scan)
+    return scan
+
+
+def finish_scan(scan, summary):
+    """Section 9.7: record the result after running a scan, and log it
+    to a local JSONL file -- our stand-in for controller/log.py's
+    shared log_event() (Section 3.3's 'scan' row), which doesn't exist
+    yet.
+
+    Returns `summary` unchanged (the flat per-tool shape from Section
+    9.2-9.5), not the doc's literal {summary, raw} wrapper -- that
+    unwrapping is run_agent_turn's job (Section 6.2: "APPEND tool_result
+    ... r.summary ... // the agent sees the summary, never raw output"),
+    and since this turn.py plays both execute()'s and run_agent_turn's
+    role for now, collapsing the two here is a faithful simplification,
+    not a shortcut around the real contract.
+    """
+    scan["summary"] = summary
+    scan["outcome"] = summary.get("outcome")
+    scan["duration_s"] = (datetime.now(timezone.utc) - scan["started_at"]).total_seconds()
+
+    log_line = {
+        "id": scan["id"],
+        "tool": scan["tool"],
+        "target_id": scan["target_id"],
+        "preset": scan["preset_or_payload_id"],
+        "instance": scan["instance"],
+        "outcome": scan["outcome"],
+        "duration_s": scan["duration_s"],
+        "reason": scan["reason"],
+    }
+    with (scan["raw_root"] / "scans.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps(log_line) + "\n")
+
+    return summary
+
+
+def _state_summary(focus, instance, state):
     """Section 3.2's summary_for(), scanning branch:
     { focus + instance, catalog entries in focus,
       scans so far on these targets (tool, preset, outcome),
-      scans left }.
-
-    Turn-local only -- see the MAX_SCANS comment above.
+      scans left }. Turn-local only -- see _new_state()'s docstring.
     """
     scans_so_far = [
         {
-            "tool": call["tool"],
-            "target_id": call["input"].get("target_id"),
-            "preset": call["input"].get("preset", call["input"].get("payload_id")),
-            "outcome": call["result"].get("outcome"),
+            "tool": scan["tool"],
+            "target_id": scan["target_id"],
+            "preset": scan["preset_or_payload_id"],
+            "outcome": scan.get("outcome"),
         }
-        for call in calls
-        if "outcome" in call["result"]
+        for scan in state["scans"]
+        if "outcome" in scan  # exclude started-but-never-finished scans
     ]
 
     return {
@@ -100,7 +167,7 @@ def _state_summary(focus, instance, calls):
             if target_id in TARGET_CATALOG
         },
         "scans_so_far": scans_so_far,
-        "scans_left": max(0, MAX_SCANS - len(scans_so_far)),
+        "scans_left": max(0, MAX_SCANS - state["counters"]["scans"]),
     }
 
 
@@ -133,61 +200,85 @@ def _assistant_block(response):
     return {"role": "assistant", "content": content}
 
 
-def _execute_tool(name, tool_input, instance, raw_root, step, focus=None, calls=None):
-    """The one gate every tool call passes through in this turn --
-    this turn's local stand-in for controller/execute's TRY/ON
-    timeout/ON exception handling (Section 5), which belongs to the
-    shared controller, not the Scanning Agent.
+def _execute_tool(name, tool_input, state, instance, raw_root, reason, focus):
+    """The one gate every tool call passes through in this turn -- this
+    turn's local stand-in for controller/execute's TRY/ON timeout/ON
+    exception handling (Section 5), plus each wrapper's own
+    start_scan/finish_scan call (Section 9.7). A validation failure
+    (bad target/preset) never reaches start_scan, matching execute()'s
+    own REFUSE-before-running semantics -- it never consumes a scan id.
+    If the wrapper itself raises, the scan stays started-but-unfinished
+    (no outcome/duration recorded), mirroring the doc's own ordering
+    (start_scan runs before the part of the wrapper that can fail).
     """
     target_id = tool_input.get("target_id")
 
-    try:
-        if name == "run_sqlmap":
-            preset = tool_input.get("preset")
-            if target_id not in SQLI_TARGETS:
-                return {"error": f"target not allowed for run_sqlmap: {target_id}"}
-            if preset not in SQLMAP_PRESETS:
-                return {"error": f"unknown preset: {preset}"}
-            raw_dir = raw_root / f"S-{step:03d}"
-            raw_dir.mkdir(parents=True, exist_ok=False)
-            summary = run_sqlmap(target_id, preset, instance, raw_dir)
-            return {"tool": "sqlmap", "target_id": target_id, "preset": preset, **summary}
+    if name == "run_sqlmap":
+        preset = tool_input.get("preset")
+        if target_id not in SQLI_TARGETS:
+            return {"error": f"target not allowed for run_sqlmap: {target_id}"}
+        if preset not in SQLMAP_PRESETS:
+            return {"error": f"unknown preset: {preset}"}
+        scan = start_scan(state, "sqlmap", target_id, preset, instance, reason, raw_root)
+        try:
+            summary = run_sqlmap(target_id, preset, instance, scan["raw_dir"])
+        except Exception as exc:
+            return {"tool": name, "target_id": target_id, "error": str(exc)}
+        result = finish_scan(scan, summary)
+        return {"tool": "sqlmap", "target_id": target_id, "preset": preset, **result}
 
-        if name == "run_dalfox":
-            preset = tool_input.get("preset")
-            if target_id not in DALFOX_TARGETS:
-                return {"error": f"target not allowed for run_dalfox: {target_id}"}
-            if preset not in DALFOX_PRESETS:
-                return {"error": f"unknown preset: {preset}"}
-            run_id = f"D-{step:03d}"
-            summary = run_dalfox(target_id, preset, instance, run_id)
-            return {"tool": "dalfox", "target_id": target_id, "preset": preset, **summary}
+    if name == "run_dalfox":
+        preset = tool_input.get("preset")
+        if target_id not in DALFOX_TARGETS:
+            return {"error": f"target not allowed for run_dalfox: {target_id}"}
+        if preset not in DALFOX_PRESETS:
+            return {"error": f"unknown preset: {preset}"}
+        scan = start_scan(state, "dalfox", target_id, preset, instance, reason, raw_root)
+        try:
+            # Dalfox is installed via snap; strict confinement forces its
+            # own -o output into DALFOX_OUTPUT_ROOT (home dir), not
+            # scan.raw_dir/out.json as Section 9.3 literally shows -- a
+            # verified, real constraint (see dalfox_wrapper.py), not a
+            # guess. scan["id"] is still used as the run_id so the two
+            # stay traceable to each other.
+            summary = run_dalfox(target_id, preset, instance, scan["id"])
+        except Exception as exc:
+            return {"tool": name, "target_id": target_id, "error": str(exc)}
+        result = finish_scan(scan, summary)
+        return {"tool": "dalfox", "target_id": target_id, "preset": preset, **result}
 
-        if name == "run_fuxploider":
-            preset = tool_input.get("preset")
-            if target_id not in UPLOAD_TARGETS:
-                return {"error": f"target not allowed for run_fuxploider: {target_id}"}
-            if preset not in FUXPLOIDER_PRESETS:
-                return {"error": f"unknown preset: {preset}"}
-            summary = run_fuxploider(target_id, preset, instance)
-            return {"tool": "fuxploider", "target_id": target_id, "preset": preset, **summary}
+    if name == "run_fuxploider":
+        preset = tool_input.get("preset")
+        if target_id not in UPLOAD_TARGETS:
+            return {"error": f"target not allowed for run_fuxploider: {target_id}"}
+        if preset not in FUXPLOIDER_PRESETS:
+            return {"error": f"unknown preset: {preset}"}
+        scan = start_scan(state, "fuxploider", target_id, preset, instance, reason, raw_root)
+        try:
+            summary = run_fuxploider(target_id, preset, instance, raw_dir=scan["raw_dir"])
+        except Exception as exc:
+            return {"tool": name, "target_id": target_id, "error": str(exc)}
+        result = finish_scan(scan, summary)
+        return {"tool": "fuxploider", "target_id": target_id, "preset": preset, **result}
 
-        if name == "browser_xss_check":
-            payload_id = tool_input.get("payload_id")
-            if target_id not in BROWSER_TARGETS:
-                return {"error": f"target not allowed for browser_xss_check: {target_id}"}
-            if payload_id not in PAYLOAD_IDS:
-                return {"error": f"unknown payload_id: {payload_id}"}
-            summary = run_browser_check(target_id, payload_id, instance)
-            return {"tool": "browser_check", "target_id": target_id, **summary}
+    if name == "browser_xss_check":
+        payload_id = tool_input.get("payload_id")
+        if target_id not in BROWSER_TARGETS:
+            return {"error": f"target not allowed for browser_xss_check: {target_id}"}
+        if payload_id not in PAYLOAD_IDS:
+            return {"error": f"unknown payload_id: {payload_id}"}
+        scan = start_scan(state, "browser_check", target_id, payload_id, instance, reason, raw_root)
+        try:
+            summary = run_browser_check(target_id, payload_id, instance, raw_dir=scan["raw_dir"])
+        except Exception as exc:
+            return {"tool": name, "target_id": target_id, "error": str(exc)}
+        result = finish_scan(scan, summary)
+        return {"tool": "browser_check", "target_id": target_id, **result}
 
-        if name == "get_state_summary":
-            return _state_summary(focus or [], instance, calls or [])
+    if name == "get_state_summary":
+        return _state_summary(focus or [], instance, state)
 
-        return {"error": f"unknown tool: {name}"}
-
-    except Exception as exc:
-        return {"tool": name, "target_id": target_id, "error": str(exc)}
+    return {"error": f"unknown tool: {name}"}
 
 
 def run_scanning_turn(
@@ -202,7 +293,7 @@ def run_scanning_turn(
 
     focus: list of target_ids to scan this turn (e.g. ["sqli-search"]).
     instance: "original" or "patched".
-    raw_root: Path; each tool call's raw output goes under here.
+    raw_root: Path; each scan's raw output goes under here (by scan id).
     client: injected Anthropic client for tests; real one built if None.
     Returns {"calls": [...], "final_text": str}.
     """
@@ -218,6 +309,7 @@ def run_scanning_turn(
     raw_root = Path(raw_root)
     raw_root.mkdir(parents=True, exist_ok=True)
 
+    state = _new_state()
     calls = []
 
     task = (
@@ -226,7 +318,7 @@ def run_scanning_turn(
         "per reply. When each target has a result or two failed "
         "attempts, reply DONE with a short summary."
     )
-    status = json.dumps(_state_summary(focus, instance, calls), indent=2)
+    status = json.dumps(_state_summary(focus, instance, state), indent=2)
     messages = [{"role": "user", "content": f"{task}\n\nSTATUS:\n{status}"}]
 
     step = 0
@@ -274,8 +366,7 @@ def run_scanning_turn(
         else:
             step += 1
             summary = _execute_tool(
-                first_call.name, first_call.input, instance, raw_root, step,
-                focus=focus, calls=calls,
+                first_call.name, first_call.input, state, instance, raw_root, reason, focus,
             )
             calls.append({
                 "tool": first_call.name,
