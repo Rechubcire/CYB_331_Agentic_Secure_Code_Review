@@ -58,3 +58,15 @@ def test_no_summary_line_raises():
 def test_nonzero_return_code_raises():
     with pytest.raises(RuntimeError):
         parse_fuxploider_output("", return_code=1)
+
+
+def test_nonzero_return_code_with_valid_summary_does_not_raise():
+    """fuxploider itself can exit nonzero even after a fully successful
+    extension-detection run -- confirmed live against Juice Shop: exit 1
+    with a complete, valid summary line (15 extensions tried, 15 valid).
+    The return code alone must never be treated as failure; only a
+    missing summary line should be.
+    """
+    result = parse_fuxploider_output(SAMPLE_STDOUT, return_code=1)
+    assert set(result["accepted"]) == {"pdf", "zip", "php"}
+    assert result["outcome"] == "finding"

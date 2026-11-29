@@ -20,11 +20,18 @@ def parse_fuxploider_output(stdout, stderr="", return_code=0):
     ANSI-colored "seems valid" line; a rejected one logs nothing at all
     (only visible as present in a "Sending file" debug line but absent
     from the valid set).
+
+    Success is judged solely by whether the summary line is present,
+    NOT by return_code. A live run against Juice Shop confirmed
+    fuxploider itself can exit 1 after a fully successful,
+    15-extensions-tried run with a complete summary line -- treating a
+    nonzero exit as failure on its own was wrong and silently discarded
+    a real, fully-parseable result.
     """
     combined = ANSI_RE.sub("", (stdout or "") + "\n" + (stderr or ""))
     summary = SUMMARY_RE.search(combined)
 
-    if return_code != 0 or not summary:
+    if not summary:
         raise RuntimeError(f"fuxploider produced no extension summary (exit {return_code})")
 
     requested = list(dict.fromkeys(REQUESTED_EXT_RE.findall(combined)))

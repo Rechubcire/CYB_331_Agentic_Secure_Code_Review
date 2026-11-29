@@ -5,6 +5,11 @@ instance, using the REAL Anthropic API (nothing mocked). This is NOT a
 pytest test -- it costs real API calls and needs the app actually up,
 so it lives in scripts/ (not tests/) and is never auto-collected.
 
+Each invocation gets its own timestamped raw_root, since
+run_scanning_turn's scan-id counter (S-001, S-002, ...) starts over
+every call -- reusing a folder across runs would collide trying to
+recreate an existing S-001/ directory.
+
 Usage:
     python scripts/live_smoke_test.py
     python scripts/live_smoke_test.py --instance patched --focus sqli-search
@@ -13,6 +18,7 @@ Usage:
 import argparse
 import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -34,7 +40,8 @@ def main():
             print(f"Unknown target: {target_id}", file=sys.stderr)
             sys.exit(1)
 
-    raw_root = PROJECT_ROOT / "results" / "smoke_test" / args.instance
+    run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+    raw_root = PROJECT_ROOT / "results" / "smoke_test" / args.instance / run_id
     raw_root.mkdir(parents=True, exist_ok=True)
 
     print(f"Running scanning turn: focus={focus} instance={args.instance}")
