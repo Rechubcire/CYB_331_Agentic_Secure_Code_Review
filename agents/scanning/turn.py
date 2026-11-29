@@ -14,7 +14,6 @@ from pathlib import Path
 from anthropic import Anthropic, APIError
 from dotenv import load_dotenv
 
-from agents.scanning.scanner import process_scan_output
 from agents.scanning.sqlmap_wrapper import run_sqlmap
 from agents.scanning.dalfox_wrapper import run_dalfox
 from agents.scanning.fuxploider_wrapper import run_fuxploider
@@ -83,99 +82,62 @@ def _assistant_block(response):
     return {"role": "assistant", "content": content}
 
 
-def _cli_tool_summary(result, target_id, preset):
-    """Shared tail for the three subprocess-backed tools (sqlmap,
-    dalfox, fuxploider), which all return a ToolResult carrying raw
-    stdout/stderr that process_scan_output re-parses into findings.
-    """
-    outcome = process_scan_output(
-        tool=result.tool,
-        stdout=result.stdout,
-        stderr=result.stderr,
-        return_code=result.return_code,
-    )
-    return {
-        "tool": result.tool,
-        "target_id": target_id,
-        "preset": preset,
-        "status": outcome.status,
-        "findings": outcome.findings,
-    }
-
-
 def _execute_tool(name, tool_input, instance, raw_root, step):
-    """The one gate every tool call passes through in this turn."""
+    """The one gate every tool call passes through in this turn.
+
+    Each run_X wrapper returns its Section 9 summary dict on success
+    (a tool-specific shape plus a universal 'outcome' field), or raises
+    on failure/timeout -- the try/except below is this turn's local
+    stand-in for controller/execute's own TRY/ON timeout/ON exception
+    handling (Section 5), which belongs to the shared controller, not
+    the Scanning Agent.
+    """
     target_id = tool_input.get("target_id")
 
-    if name == "run_sqlmap":
-        preset = tool_input.get("preset")
-        if target_id not in SQLI_TARGETS:
-            return {"error": f"target not allowed for run_sqlmap: {target_id}"}
-        if preset not in SQLMAP_PRESETS:
-            return {"error": f"unknown preset: {preset}"}
+    try:
+        if name == "run_sqlmap":
+            preset = tool_input.get("preset")
+            if target_id not in SQLI_TARGETS:
+                return {"error": f"target not allowed for run_sqlmap: {target_id}"}
+            if preset not in SQLMAP_PRESETS:
+                return {"error": f"unknown preset: {preset}"}
+            raw_dir = raw_root / f"S-{step:03d}"
+            raw_dir.mkdir(parents=True, exist_ok=False)
+            summary = run_sqlmap(target_id, preset, instance, raw_dir)
+            return {"tool": "sqlmap", "target_id": target_id, "preset": preset, **summary}
 
-        raw_dir = raw_root / f"S-{step:03d}"
-        raw_dir.mkdir(parents=True, exist_ok=False)
+        if name == "run_dalfox":
+            preset = tool_input.get("preset")
+            if target_id not in DALFOX_TARGETS:
+                return {"error": f"target not allowed for run_dalfox: {target_id}"}
+            if preset not in DALFOX_PRESETS:
+                return {"error": f"unknown preset: {preset}"}
+            run_id = f"D-{step:03d}"
+            summary = run_dalfox(target_id, preset, instance, run_id)
+            return {"tool": "dalfox", "target_id": target_id, "preset": preset, **summary}
 
-        result = run_sqlmap(target_id, preset, instance, raw_dir)
-        return _cli_tool_summary(result, target_id, preset)
+        if name == "run_fuxploider":
+            preset = tool_input.get("preset")
+            if target_id not in UPLOAD_TARGETS:
+                return {"error": f"target not allowed for run_fuxploider: {target_id}"}
+            if preset not in FUXPLOIDER_PRESETS:
+                return {"error": f"unknown preset: {preset}"}
+            summary = run_fuxploider(target_id, preset, instance)
+            return {"tool": "fuxploider", "target_id": target_id, "preset": preset, **summary}
 
-    if name == "run_dalfox":
-        preset = tool_input.get("preset")
-        if target_id not in DALFOX_TARGETS:
-            return {"error": f"target not allowed for run_dalfox: {target_id}"}
-        if preset not in DALFOX_PRESETS:
-            return {"error": f"unknown preset: {preset}"}
+        if name == "run_browser_check":
+            payload_id = tool_input.get("payload_id")
+            if target_id not in BROWSER_TARGETS:
+                return {"error": f"target not allowed for run_browser_check: {target_id}"}
+            if payload_id not in PAYLOAD_IDS:
+                return {"error": f"unknown payload_id: {payload_id}"}
+            summary = run_browser_check(target_id, payload_id, instance)
+            return {"tool": "browser_check", "target_id": target_id, **summary}
 
-        run_id = f"D-{step:03d}"
-        result = run_dalfox(target_id, preset, instance, run_id)
-        return _cli_tool_summary(result, target_id, preset)
+        return {"error": f"unknown tool: {name}"}
 
-    if name == "run_fuxploider":
-        preset = tool_input.get("preset")
-        if target_id not in UPLOAD_TARGETS:
-            return {"error": f"target not allowed for run_fuxploider: {target_id}"}
-        if preset not in FUXPLOIDER_PRESETS:
-            return {"error": f"unknown preset: {preset}"}
-
-        result = run_fuxploider(target_id, preset, instance)
-        return _cli_tool_summary(result, target_id, preset)
-
-    if name == "run_browser_check":
-        payload_id = tool_input.get("payload_id")
-        if target_id not in BROWSER_TARGETS:
-            return {"error": f"target not allowed for run_browser_check: {target_id}"}
-        if payload_id not in PAYLOAD_IDS:
-            return {"error": f"unknown payload_id: {payload_id}"}
-
-        try:
-            check = run_browser_check(target_id, payload_id, instance)
-        except Exception as exc:
-            return {
-                "tool": "browser_check",
-                "target_id": target_id,
-                "payload_id": payload_id,
-                "status": "failed",
-                "findings": [],
-                "error": str(exc),
-            }
-
-        findings = (
-            [{
-                "vulnerability": "XSS payload executed in browser",
-                "payload_id": payload_id,
-            }]
-            if check["fired"] else []
-        )
-        return {
-            "tool": "browser_check",
-            "target_id": target_id,
-            "payload_id": payload_id,
-            "status": "completed",
-            "findings": findings,
-        }
-
-    return {"error": f"unknown tool: {name}"}
+    except Exception as exc:
+        return {"tool": name, "target_id": target_id, "error": str(exc)}
 
 
 def run_scanning_turn(
@@ -190,7 +152,7 @@ def run_scanning_turn(
 
     focus: list of target_ids to scan this turn (e.g. ["sqli-search"]).
     instance: "original" or "patched".
-    raw_root: Path; each tool call's raw sqlmap output goes under here.
+    raw_root: Path; each tool call's raw output goes under here.
     client: injected Anthropic client for tests; real one built if None.
     Returns {"calls": [...], "final_text": str}.
     """

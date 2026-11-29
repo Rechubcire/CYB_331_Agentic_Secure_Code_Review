@@ -2,6 +2,8 @@ import json
 import subprocess
 from pathlib import Path
 
+import requests
+
 from agents.scanning.catalog import TARGET_CATALOG
 from agents.scanning.scope import base_url
 from agents.scanning.fuxploider_parser import parse_fuxploider_output
@@ -13,27 +15,27 @@ FUXPLOIDER_PRESETS = json.loads(PRESETS_PATH.read_text(encoding="utf-8"))["fuxpl
 FUXPLOIDER_TIMEOUT_S = 180
 UPLOAD_TARGETS = {"upload"}
 
-# fuxploider must be run with its own install dir as cwd: it loads
-# templates.json via a path relative to its own cwd (confirmed live via
-# FileNotFoundError when run from elsewhere). Using the absolute path to
-# its venv's python removes any PATH ambiguity.
 FUXPLOIDER_DIR = Path.home() / "tools" / "fuxploider"
 FUXPLOIDER_PYTHON = FUXPLOIDER_DIR / ".venv" / "bin" / "python"
-
-# fuxploider asks two interactive yes/no questions on stdin regardless of
-# the flags passed (confirmed live): whether to use the true-regex for
-# code-execution detection, and whether to proceed to the payload-upload
-# phase. We answer "n" to both -- we only want the extension-detection
-# phase, not actual payload/RCE attempts.
 FUXPLOIDER_STDIN = "n\nn\n"
+
+# Section 9.4: "a valid PDF padded to 150,000 bytes (made once, kept in
+# tests/)". Generated once by tests/fixtures/make_oversized_pdf.py.
+SIZE_PROBE_PDF = PROJECT_ROOT / "tests" / "fixtures" / "oversized_upload.pdf"
+SIZE_PROBE_TIMEOUT_S = 30
 
 
 def build_fuxploider_command(target_id, preset, instance):
-    """Build the fuxploider argument list. Never a shell string."""
+    """Build the fuxploider argument list for the 'types' preset. Never
+    a shell string. The 'size' preset never reaches this function --
+    run_fuxploider routes it straight to size_probe() instead.
+    """
     if target_id not in UPLOAD_TARGETS:
         raise ValueError(f"fuxploider is not used on target: {target_id}")
     if preset not in FUXPLOIDER_PRESETS:
         raise ValueError(f"Unknown fuxploider preset: {preset}")
+    if preset == "size":
+        raise ValueError("the 'size' preset has no CLI command -- call run_fuxploider directly")
 
     endpoint = TARGET_CATALOG[target_id]["endpoint"]
     url = base_url(instance) + "/"
@@ -49,8 +51,39 @@ def build_fuxploider_command(target_id, preset, instance):
     )
 
 
+def size_probe(instance):
+    """Section 9.4: fuxploider has no size test of its own, so POST the
+    pre-made oversized PDF directly to the upload endpoint and check
+    whether the server accepts something above the configured limit.
+    """
+    pdf_bytes = SIZE_PROBE_PDF.read_bytes()
+    url = base_url(instance) + "/file-upload"
+
+    response = requests.post(
+        url,
+        files={"file": ("oversized.pdf", pdf_bytes, "application/pdf")},
+        timeout=SIZE_PROBE_TIMEOUT_S,
+    )
+
+    status = response.status_code
+    return {
+        "status": status,
+        "outcome": "finding" if 200 <= status < 300 else "none",
+    }
+
+
 def run_fuxploider(target_id, preset, instance):
-    """Run fuxploider and return a ToolResult."""
+    """Run fuxploider (or the direct size probe) and return the
+    Section 9.4 summary shape. Raises TimeoutError on a timeout.
+    """
+    if target_id not in UPLOAD_TARGETS:
+        raise ValueError(f"fuxploider is not used on target: {target_id}")
+    if preset not in FUXPLOIDER_PRESETS:
+        raise ValueError(f"Unknown fuxploider preset: {preset}")
+
+    if preset == "size":
+        return size_probe(instance)
+
     argv = build_fuxploider_command(target_id, preset, instance)
 
     try:
@@ -63,12 +96,7 @@ def run_fuxploider(target_id, preset, instance):
             timeout=FUXPLOIDER_TIMEOUT_S,
         )
     except subprocess.TimeoutExpired as exc:
-        return parse_fuxploider_output(
-            stdout=(exc.stdout or ""),
-            stderr=(exc.stderr or ""),
-            return_code=-1,
-            timed_out=True,
-        )
+        raise TimeoutError(f"fuxploider timed out after {FUXPLOIDER_TIMEOUT_S}s") from exc
 
     return parse_fuxploider_output(
         stdout=completed.stdout,

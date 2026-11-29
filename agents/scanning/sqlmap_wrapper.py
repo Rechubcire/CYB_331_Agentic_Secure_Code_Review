@@ -51,7 +51,10 @@ def build_sqlmap_command(target_id, preset, instance, raw_dir):
 
 
 def run_sqlmap(target_id, preset, instance, raw_dir):
-    """Run sqlmap and return a ToolResult. raw_dir must already exist."""
+    """Run sqlmap and return the Section 9.2 summary shape. raw_dir
+    must already exist. Raises TimeoutError if sqlmap does not finish
+    within SQLMAP_TIMEOUT_S.
+    """
     argv = build_sqlmap_command(target_id, preset, instance, raw_dir)
 
     try:
@@ -61,15 +64,11 @@ def run_sqlmap(target_id, preset, instance, raw_dir):
             text=True,
             timeout=SQLMAP_TIMEOUT_S,
         )
-        return parse_sqlmap_output(
-            stdout=completed.stdout,
-            stderr=completed.stderr,
-            return_code=completed.returncode,
-        )
     except subprocess.TimeoutExpired as exc:
-        return parse_sqlmap_output(
-            stdout=exc.stdout or "",
-            stderr=exc.stderr or "",
-            return_code=-1,
-            timed_out=True,
-        )
+        raise TimeoutError(f"sqlmap timed out after {SQLMAP_TIMEOUT_S}s") from exc
+
+    return parse_sqlmap_output(
+        stdout=completed.stdout,
+        stderr=completed.stderr,
+        return_code=completed.returncode,
+    )

@@ -25,3 +25,18 @@ def test_rejects_unknown_target():
 def test_rejects_unknown_preset():
     with pytest.raises(ValueError):
         build_sqlmap_command("sqli-search", "nonexistent", "original", "/tmp/out")
+
+
+import subprocess as sp
+from unittest.mock import patch
+
+import pytest
+
+from agents.scanning.sqlmap_wrapper import run_sqlmap
+
+
+@patch("agents.scanning.sqlmap_wrapper.subprocess.run")
+def test_run_sqlmap_handles_timeout(mock_run):
+    mock_run.side_effect = sp.TimeoutExpired(cmd="sqlmap", timeout=1, output="", stderr="")
+    with pytest.raises(TimeoutError):
+        run_sqlmap("sqli-search", "confirm", "original", "/tmp")

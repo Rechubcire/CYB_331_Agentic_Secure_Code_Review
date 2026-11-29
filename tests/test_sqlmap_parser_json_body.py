@@ -7,10 +7,9 @@ def test_parses_custom_json_post_parameter():
     stdout = Path("tests/samples/sqlmap_json_body_finding.txt").read_text()
     result = parse_sqlmap_output(stdout)
 
-    assert result.status == "completed"
-    assert len(result.findings) == 1
-    finding = result.findings[0]
-    assert finding["vulnerability"] == "SQL injection"
+    assert result["outcome"] == "finding"
+    assert len(result["injectable"]) == 1
+    finding = result["injectable"][0]
     assert finding["parameter"] == "JSON #1*"
-    assert finding["injection_type"] == "boolean-based blind"
-    assert finding["database"] == "SQLite"
+    assert "boolean-based blind" in finding["techniques"]
+    assert result["dbms"] == "SQLite"

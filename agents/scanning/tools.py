@@ -12,7 +12,7 @@ DALFOX_TARGETS = ["xss-search", "xss-track"]
 DALFOX_PRESETS = ["params", "js-analysis"]
 
 UPLOAD_TARGETS = ["upload"]
-FUXPLOIDER_PRESETS = ["common-extensions"]
+FUXPLOIDER_PRESETS = ["types", "size"]
 
 BROWSER_TARGETS = ["xss-search", "xss-track", "xss-product"]
 PAYLOAD_IDS = ["iframe-alert", "img-onerror", "script-tag"]
@@ -56,11 +56,12 @@ SCANNING_TOOLS = [
     {
         "name": "run_fuxploider",
         "description": (
-            "Run fuxploider against the file upload target to find out "
-            "which file extensions the upload endpoint accepts. The "
-            "'common-extensions' preset tests fuxploider's own built-in "
-            "set of common extensions and reports exactly which ones the "
-            "server accepted."
+            "Run the file-upload checks for the upload target. The "
+            "'types' preset finds out which file extensions the "
+            "endpoint accepts beyond the allowed pdf/zip types. The "
+            "'size' preset POSTs a 150,000-byte PDF directly to see "
+            "whether the server actually enforces its upload size "
+            "limit. Try both presets before concluding upload is safe."
         ),
         "input_schema": {
             "type": "object",

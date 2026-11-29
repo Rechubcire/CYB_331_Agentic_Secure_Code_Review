@@ -15,7 +15,6 @@ XSS_TARGETS = {"xss-search", "xss-track"}
 
 # Dalfox is installed via snap; strict confinement blocks writes outside
 # the home directory (confirmed: /tmp is rejected with FILE_READ_ERROR).
-# Raw output must be written somewhere under the user's home.
 DALFOX_OUTPUT_ROOT = Path.home() / "dalfox_runs"
 
 
@@ -38,11 +37,8 @@ def build_dalfox_command(target_id, preset, instance, output_path):
 
 
 def run_dalfox(target_id, preset, instance, run_id):
-    """Run dalfox and return a ToolResult.
-
-    run_id: a unique string (e.g. a scan id) used to name the output
-    file under DALFOX_OUTPUT_ROOT, which must exist under the home
-    directory for the snap sandbox to allow the write.
+    """Run dalfox and return the Section 9.3 summary shape. Raises
+    TimeoutError if dalfox does not finish within DALFOX_TIMEOUT_S.
     """
     DALFOX_OUTPUT_ROOT.mkdir(parents=True, exist_ok=True)
     output_path = DALFOX_OUTPUT_ROOT / f"{run_id}.json"
@@ -57,12 +53,7 @@ def run_dalfox(target_id, preset, instance, run_id):
             timeout=DALFOX_TIMEOUT_S,
         )
     except subprocess.TimeoutExpired as exc:
-        return parse_dalfox_output(
-            stdout=(exc.stdout or ""),
-            stderr=(exc.stderr or ""),
-            return_code=-1,
-            timed_out=True,
-        )
+        raise TimeoutError(f"dalfox timed out after {DALFOX_TIMEOUT_S}s") from exc
 
     report_text = output_path.read_text(encoding="utf-8") if output_path.exists() else ""
 

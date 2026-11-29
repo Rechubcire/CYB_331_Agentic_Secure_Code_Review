@@ -1,6 +1,5 @@
 from types import SimpleNamespace
 
-from agents.scanning.tool_result import ToolResult
 import agents.scanning.turn as turn_module
 from agents.scanning.turn import run_scanning_turn
 
@@ -32,20 +31,15 @@ def response(blocks):
     return SimpleNamespace(content=blocks, stop_reason="end_turn")
 
 
-NO_FINDING_STDOUT = "all tested parameters do not appear to be injectable"
-FINDING_STDOUT = """
-sqlmap identified the following injection point(s):
----
-Parameter: q (GET)
-    Type: boolean-based blind
----
-back-end DBMS: SQLite
-"""
-
-
 def fake_run_sqlmap(target_id, preset, instance, raw_dir):
-    stdout = FINDING_STDOUT if preset == "deep" else NO_FINDING_STDOUT
-    return ToolResult(tool="sqlmap", status="completed", findings=[], stdout=stdout)
+    if preset == "deep":
+        return {
+            "injectable": [{"parameter": "q", "place": "GET", "techniques": ["boolean-based blind"]}],
+            "dbms": "SQLite",
+            "tables_count": None,
+            "outcome": "finding",
+        }
+    return {"injectable": [], "dbms": None, "tables_count": None, "outcome": "none"}
 
 
 def test_escalates_from_confirm_to_deep_after_empty_result(monkeypatch, tmp_path):
@@ -74,10 +68,9 @@ def test_escalates_from_confirm_to_deep_after_empty_result(monkeypatch, tmp_path
 
     assert len(result["calls"]) == 2
     assert result["calls"][0]["input"]["preset"] == "confirm"
-    assert result["calls"][0]["result"]["status"] == "completed"
-    assert result["calls"][0]["result"]["findings"] == []
+    assert result["calls"][0]["result"]["outcome"] == "none"
     assert result["calls"][1]["input"]["preset"] == "deep"
-    assert len(result["calls"][1]["result"]["findings"]) == 1
+    assert result["calls"][1]["result"]["outcome"] == "finding"
     assert "Deep confirmed" in result["final_text"]
 
 

@@ -9,6 +9,7 @@
         "schema": ["--level", "3", "--risk", "2", "--tables", "--dump", "--exclude-sysdbs"]
     },
     "fuxploider": {
-        "common-extensions": ["-n", "15", "--not-regex", "\"error\"", "--true-regex", ".+"]
+        "types": ["-n", "15", "--not-regex", "\"error\"", "--true-regex", ".+"],
+        "size": []
     }
 }

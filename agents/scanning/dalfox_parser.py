@@ -1,54 +1,39 @@
 import json
 
-from agents.scanning.tool_result import ToolResult
 
+def parse_dalfox_output(stdout, stderr="", return_code=0):
+    """Parse real Dalfox v3 JSON output (dalfox scan -f json) into the
+    Section 9.3 summary shape: {verified, reflected, outcome}.
 
-def parse_dalfox_output(
-    stdout,
-    stderr="",
-    return_code=0,
-    timed_out=False,
-):
-    """Parse a Dalfox v3 JSON report (dalfox scan -f json).
-
-    Confirmed against real Dalfox v3.3.0 output on two "clean" targets
-    (a raw JSON API endpoint and an Angular #/ route). The shape of a
-    non-empty "findings" entry has not been observed against our
-    catalog targets, so a finding is passed through unmodified rather
-    than re-keyed into assumed field names.
+    Confirmed real envelope shape against two clean targets this
+    session: {"findings": [...], "meta": {...}}. Dalfox v3's documented
+    finding "type" field distinguishes V (verified -- Dalfox's own
+    headless check saw the payload execute) from R (reflected only, not
+    confirmed executing). No real non-empty finding has been observed
+    against our catalog targets -- this split is implemented against
+    Dalfox's documented schema, not a live sample. That caveat already
+    applied before this summary shape existed; nothing new here.
     """
-    if timed_out:
-        return ToolResult(
-            tool="dalfox", status="timeout", findings=[],
-            stdout=stdout, stderr=stderr, return_code=return_code,
-        )
-
     if return_code != 0:
-        return ToolResult(
-            tool="dalfox", status="failed", findings=[],
-            stdout=stdout, stderr=stderr, return_code=return_code,
-        )
+        raise RuntimeError(f"dalfox exited {return_code}: {stderr[:500]}")
 
     try:
         report = json.loads(stdout)
-    except (json.JSONDecodeError, TypeError):
-        return ToolResult(
-            tool="dalfox", status="failed", findings=[],
-            stdout=stdout, stderr=stderr, return_code=return_code,
-        )
+    except (json.JSONDecodeError, TypeError) as exc:
+        raise RuntimeError(f"dalfox produced unparseable output: {exc}")
 
     findings = report.get("findings")
     if not isinstance(findings, list):
-        return ToolResult(
-            tool="dalfox", status="failed", findings=[],
-            stdout=stdout, stderr=stderr, return_code=return_code,
-        )
+        raise RuntimeError("dalfox output missing a findings list")
 
-    return ToolResult(
-        tool="dalfox",
-        status="completed",
-        findings=findings,
-        stdout=stdout,
-        stderr=stderr,
-        return_code=return_code,
-    )
+    verified = [f for f in findings if f.get("type") == "V"]
+    reflected = [f for f in findings if f.get("type") == "R"]
+
+    if verified:
+        outcome = "finding"
+    elif reflected:
+        outcome = "weak"
+    else:
+        outcome = "none"
+
+    return {"verified": verified, "reflected": reflected, "outcome": outcome}
