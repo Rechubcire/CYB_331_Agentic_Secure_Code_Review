@@ -4,7 +4,11 @@ Loads a target page with a fixed payload and reports whether the
 payload actually EXECUTED (a dialog fired), not merely whether it
 appears in the page. For xss-product, the payload is first PUT into
 the product description (using a freshly registered lab user, via
-juice_shop_client), then restored afterward regardless of outcome.
+juice_shop_client); Juice Shop only renders a product's description
+inside its quick-view dialog (not the search list), and loading any
+page shows a dismissible CDK overlay (welcome banner / cookie
+consent) that must be closed before a click will land. The product
+is always restored to its original description afterward.
 """
 
 import json
@@ -26,8 +30,18 @@ BROWSER_CHECK_TIMEOUT_MS = 10_000
 XSS_TARGETS = {"xss-search", "xss-track", "xss-product"}
 
 
-def _load_and_watch_for_dialog(page, url):
-    """Navigate to url; return True if any dialog fires while loading."""
+def _dismiss_overlay(page):
+    """Dismiss any Angular CDK overlay (welcome banner / cookie consent)."""
+    for _ in range(3):
+        if page.locator(".cdk-overlay-backdrop").count() > 0:
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(500)
+        else:
+            break
+
+
+def _watch_for_dialog(page):
+    """Attach a dialog listener. Call before navigating/clicking."""
     fired = {"value": False}
 
     def on_dialog(dialog):
@@ -35,13 +49,7 @@ def _load_and_watch_for_dialog(page, url):
         dialog.dismiss()
 
     page.on("dialog", on_dialog)
-    try:
-        page.goto(url, timeout=BROWSER_CHECK_TIMEOUT_MS, wait_until="networkidle")
-    except Exception:
-        # A page that hangs or errors still may have fired a dialog first;
-        # fall through and report what we saw rather than masking it.
-        pass
-    return fired["value"]
+    return fired
 
 
 def run_browser_check(target_id, payload_id, instance):
@@ -54,37 +62,57 @@ def run_browser_check(target_id, payload_id, instance):
     payload = PAYLOADS[payload_id]
     endpoint = TARGET_CATALOG[target_id]["endpoint"]
 
-    restore_description = None
-    product_path = None
-
     if target_id == "xss-product":
         product_path = endpoint["product_path"]
         original = get_product(instance, product_path)
         restore_description = original["description"]
+        product_name = original["name"]
 
         email, password = register_smoke_user(instance)
         token = login(instance, email, password)
         set_product_description(instance, product_path, token, payload)
 
         url = base_url(instance) + endpoint["browser_page"]
-    else:
-        page_template = endpoint["browser_page"]
-        url = base_url(instance) + page_template.replace("FUZZ", payload)
 
-    try:
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=True)
-            try:
-                page = browser.new_page()
-                fired = _load_and_watch_for_dialog(page, url)
-            finally:
-                browser.close()
-    finally:
-        if target_id == "xss-product":
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                try:
+                    page = browser.new_page()
+                    fired = _watch_for_dialog(page)
+                    page.goto(url, timeout=BROWSER_CHECK_TIMEOUT_MS, wait_until="networkidle")
+                    _dismiss_overlay(page)
+                    page.get_by_text(product_name).first.click(timeout=5000)
+                    page.wait_for_timeout(1500)
+                finally:
+                    browser.close()
+        finally:
             set_product_description(instance, product_path, token, restore_description)
 
+        return {
+            "fired": fired["value"],
+            "payload_id": payload_id,
+            "outcome": "finding" if fired["value"] else "none",
+        }
+
+    # xss-search / xss-track: the payload is injected directly in the URL
+    page_template = endpoint["browser_page"]
+    url = base_url(instance) + page_template.replace("FUZZ", payload)
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            fired = _watch_for_dialog(page)
+            try:
+                page.goto(url, timeout=BROWSER_CHECK_TIMEOUT_MS, wait_until="networkidle")
+            except Exception:
+                pass
+        finally:
+            browser.close()
+
     return {
-        "fired": fired,
+        "fired": fired["value"],
         "payload_id": payload_id,
-        "outcome": "finding" if fired else "none",
+        "outcome": "finding" if fired["value"] else "none",
     }
