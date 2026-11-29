@@ -9,51 +9,44 @@ def parse_dalfox_output(
     return_code=0,
     timed_out=False,
 ):
-    """Process an existing Dalfox SARIF report."""
+    """Parse a Dalfox v3 JSON report (dalfox scan -f json).
 
-    findings = []
-    status = "failed"
-
+    Confirmed against real Dalfox v3.3.0 output on two "clean" targets
+    (a raw JSON API endpoint and an Angular #/ route). The shape of a
+    non-empty "findings" entry has not been observed against our
+    catalog targets, so a finding is passed through unmodified rather
+    than re-keyed into assumed field names.
+    """
     if timed_out:
-        status = "timeout"
+        return ToolResult(
+            tool="dalfox", status="timeout", findings=[],
+            stdout=stdout, stderr=stderr, return_code=return_code,
+        )
 
-    elif return_code == 0:
-        try:
-            report = json.loads(stdout)
+    if return_code != 0:
+        return ToolResult(
+            tool="dalfox", status="failed", findings=[],
+            stdout=stdout, stderr=stderr, return_code=return_code,
+        )
 
-            if not isinstance(report, dict):
-                raise ValueError("Invalid report")
+    try:
+        report = json.loads(stdout)
+    except (json.JSONDecodeError, TypeError):
+        return ToolResult(
+            tool="dalfox", status="failed", findings=[],
+            stdout=stdout, stderr=stderr, return_code=return_code,
+        )
 
-            runs = report.get("runs")
-
-            if not isinstance(runs, list) or not runs:
-                raise ValueError("Missing SARIF runs")
-
-            for run in runs:
-                results = run.get("results", [])
-
-                if not isinstance(results, list):
-                    raise ValueError("Invalid results")
-
-                for result in results:
-                    findings.append({
-                        "category": "XSS-related observation",
-                        "rule_id": result.get("ruleId"),
-                        "level": result.get("level"),
-                        "message": result.get(
-                            "message", {}
-                        ).get("text"),
-                        "verification": "requires review",
-                    })
-
-            status = "completed" if findings else "failed"
-
-        except (ValueError, TypeError, AttributeError):
-            status = "failed"
+    findings = report.get("findings")
+    if not isinstance(findings, list):
+        return ToolResult(
+            tool="dalfox", status="failed", findings=[],
+            stdout=stdout, stderr=stderr, return_code=return_code,
+        )
 
     return ToolResult(
         tool="dalfox",
-        status=status,
+        status="completed",
         findings=findings,
         stdout=stdout,
         stderr=stderr,

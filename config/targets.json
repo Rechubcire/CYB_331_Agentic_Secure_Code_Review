@@ -20,11 +20,19 @@
     },
     "xss-search": {
         "category": "XSS",
-        "tools": ["dalfox", "browser_check"]
+        "tools": ["dalfox", "browser_check"],
+        "endpoint": {
+            "page": "/#/search?q=FUZZ",
+            "analyze_external_js": true
+        }
     },
     "xss-track": {
         "category": "XSS",
-        "tools": ["dalfox", "browser_check"]
+        "tools": ["dalfox", "browser_check"],
+        "endpoint": {
+            "page": "/rest/track-order/FUZZ",
+            "analyze_external_js": false
+        }
     },
     "xss-product": {
         "category": "XSS",
