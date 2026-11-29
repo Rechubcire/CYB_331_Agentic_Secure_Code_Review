@@ -13,6 +13,7 @@ is always restored to its original description afterward.
 
 import json
 from pathlib import Path
+from urllib.parse import quote
 
 from playwright.sync_api import sync_playwright
 
@@ -29,6 +30,25 @@ PAYLOADS = json.loads(PAYLOADS_PATH.read_text(encoding="utf-8"))
 BROWSER_CHECK_TIMEOUT_MS = 10_000
 XSS_TARGETS = {"xss-search", "xss-track", "xss-product"}
 
+# Section 9.5's secondary confirmation path ("IF NOT fired AND the
+# payload's element is in the live DOM AND its handler/src ran: fired
+# <- true"): override window.alert/confirm/prompt at the JS level
+# before navigation, so a real execution is confirmed even in the rare
+# case the native dialog event doesn't reach Playwright's own listener
+# in time. All three payloads (config/payloads.json) are alert-based,
+# so this directly confirms "the handler ran" rather than approximating
+# it with a DOM-presence check, which would be weaker evidence.
+_FALLBACK_DETECTOR_SCRIPT = """
+window.__xssFallbackFired = false;
+['alert', 'confirm', 'prompt'].forEach(function(name) {
+    var original = window[name];
+    window[name] = function() {
+        window.__xssFallbackFired = true;
+        try { return original.apply(window, arguments); } catch (e) { return undefined; }
+    };
+});
+"""
+
 
 def _dismiss_overlay(page):
     """Dismiss any Angular CDK overlay (welcome banner / cookie consent)."""
@@ -41,7 +61,7 @@ def _dismiss_overlay(page):
 
 
 def _watch_for_dialog(page):
-    """Attach a dialog listener. Call before navigating/clicking."""
+    """Attach a dialog listener (primary path). Call before navigating."""
     fired = {"value": False}
 
     def on_dialog(dialog):
@@ -50,6 +70,20 @@ def _watch_for_dialog(page):
 
     page.on("dialog", on_dialog)
     return fired
+
+
+def _install_fallback_detector(page):
+    """Secondary confirmation path. Call before navigating, alongside
+    _watch_for_dialog.
+    """
+    page.add_init_script(_FALLBACK_DETECTOR_SCRIPT)
+
+
+def _fallback_fired(page):
+    try:
+        return bool(page.evaluate("window.__xssFallbackFired === true"))
+    except Exception:
+        return False
 
 
 def _save_screenshot(page, raw_dir):
@@ -63,6 +97,14 @@ def _save_screenshot(page, raw_dir):
         page.screenshot(path=str(Path(raw_dir) / "page.png"))
     except Exception:
         pass
+
+
+def _build_fuzz_url(instance, page_template, payload):
+    """Section 9.5: 'page <- b + ... + encode(payload)'. Exposed on its
+    own so the encoding can be tested directly, without mocking
+    Playwright just to check a string.
+    """
+    return base_url(instance) + page_template.replace("FUZZ", quote(payload, safe=""))
 
 
 def run_browser_check(target_id, payload_id, instance, raw_dir=None):
@@ -93,10 +135,13 @@ def run_browser_check(target_id, payload_id, instance, raw_dir=None):
                 try:
                     page = browser.new_page()
                     fired = _watch_for_dialog(page)
+                    _install_fallback_detector(page)
                     page.goto(url, timeout=BROWSER_CHECK_TIMEOUT_MS, wait_until="networkidle")
                     _dismiss_overlay(page)
                     page.get_by_text(product_name).first.click(timeout=5000)
                     page.wait_for_timeout(1500)
+                    if not fired["value"]:
+                        fired["value"] = _fallback_fired(page)
                     _save_screenshot(page, raw_dir)
                 finally:
                     browser.close()
@@ -111,17 +156,20 @@ def run_browser_check(target_id, payload_id, instance, raw_dir=None):
 
     # xss-search / xss-track: the payload is injected directly in the URL
     page_template = endpoint["browser_page"]
-    url = base_url(instance) + page_template.replace("FUZZ", payload)
+    url = _build_fuzz_url(instance, page_template, payload)
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
         try:
             page = browser.new_page()
             fired = _watch_for_dialog(page)
+            _install_fallback_detector(page)
             try:
                 page.goto(url, timeout=BROWSER_CHECK_TIMEOUT_MS, wait_until="networkidle")
             except Exception:
                 pass
+            if not fired["value"]:
+                fired["value"] = _fallback_fired(page)
             _save_screenshot(page, raw_dir)
         finally:
             browser.close()
