@@ -1,10 +1,14 @@
 """The Scanning Agent's own tool-calling turn.
 
-This is the agentic piece: given a focus (which targets to look at) and
-an instance, the LLM chooses which tool to call next, on which target,
-with which preset -- based on what earlier calls in the same turn
-returned. One tool call per model reply. The turn ends when the model
-replies with no tool call, or when max_tool_calls is reached.
+Section 9.7 describes scanning_turn() as a thin wrapper around a
+SHARED run_agent_turn() living in controller/agent_loop.py (Section
+6.2), with every tool call routed through controller/execute.py
+(Section 5) -- both R4's files, neither built yet. Until they exist,
+this module stands in for both: run_scanning_turn() below mirrors
+Section 6.2's loop shape (and Section 5's execute() error handling) on
+its own, scoped to just the Scanning Agent's four tools plus
+get_state_summary. Once controller/agent_loop.py and execute.py land,
+this should collapse into the thin wrapper the doc actually specifies.
 """
 
 import json
@@ -14,6 +18,7 @@ from pathlib import Path
 from anthropic import Anthropic, APIError
 from dotenv import load_dotenv
 
+from agents.scanning.catalog import TARGET_CATALOG
 from agents.scanning.sqlmap_wrapper import run_sqlmap
 from agents.scanning.dalfox_wrapper import run_dalfox
 from agents.scanning.fuxploider_wrapper import run_fuxploider
@@ -32,6 +37,18 @@ from agents.scanning.tools import (
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
+# Section 3.1: limits.max_steps_per_scan_call / .max_llm_calls_per_turn.
+# config/settings.json doesn't exist yet (R4's shared-config file), so
+# these are hardcoded to the doc's own documented values (8 / 12).
+MAX_STEPS_PER_SCAN_CALL = 8
+MAX_LLM_CALLS_PER_TURN = 12
+
+# limits.max_scans -- a whole-run budget. Without controller/state.py's
+# cross-turn counters, this can only be approximated turn-locally (see
+# _state_summary below) -- a real, documented limitation, not a guess
+# dressed up as the real thing.
+MAX_SCANS = 60
+
 SYSTEM_PROMPT = """\
 You are the Scanning Agent for a university software security lab.
 You test a deliberately vulnerable training app (OWASP Juice Shop)
@@ -46,12 +63,45 @@ reply.
 Adaptation rule: if a tool finds nothing on a target you still
 suspect, try a deeper preset (or a different payload, for the browser
 check) on the SAME target before moving on. Do not repeat an
-identical call that already ran.
+identical call that already ran. If you are unsure how much budget
+you have left, call get_state_summary.
 
 When every target in your focus has a confirmed result, or you have
 tried all presets available to you on it, stop calling tools and
-reply with a short plain-text summary of what you found instead.
+reply DONE with a short summary of what you found.
 """
+
+
+def _state_summary(focus, instance, calls):
+    """Section 3.2's summary_for(), scanning branch:
+    { focus + instance, catalog entries in focus,
+      scans so far on these targets (tool, preset, outcome),
+      scans left }.
+
+    Turn-local only -- see the MAX_SCANS comment above.
+    """
+    scans_so_far = [
+        {
+            "tool": call["tool"],
+            "target_id": call["input"].get("target_id"),
+            "preset": call["input"].get("preset", call["input"].get("payload_id")),
+            "outcome": call["result"].get("outcome"),
+        }
+        for call in calls
+        if "outcome" in call["result"]
+    ]
+
+    return {
+        "focus": focus,
+        "instance": instance,
+        "catalog": {
+            target_id: TARGET_CATALOG[target_id]
+            for target_id in focus
+            if target_id in TARGET_CATALOG
+        },
+        "scans_so_far": scans_so_far,
+        "scans_left": max(0, MAX_SCANS - len(scans_so_far)),
+    }
 
 
 def _tool_result_block(tool_use_id, summary):
@@ -62,6 +112,7 @@ def _tool_result_block(tool_use_id, summary):
                 "type": "tool_result",
                 "tool_use_id": tool_use_id,
                 "content": json.dumps(summary),
+                "is_error": "error" in summary,
             }
         ],
     }
@@ -82,15 +133,11 @@ def _assistant_block(response):
     return {"role": "assistant", "content": content}
 
 
-def _execute_tool(name, tool_input, instance, raw_root, step):
-    """The one gate every tool call passes through in this turn.
-
-    Each run_X wrapper returns its Section 9 summary dict on success
-    (a tool-specific shape plus a universal 'outcome' field), or raises
-    on failure/timeout -- the try/except below is this turn's local
-    stand-in for controller/execute's own TRY/ON timeout/ON exception
-    handling (Section 5), which belongs to the shared controller, not
-    the Scanning Agent.
+def _execute_tool(name, tool_input, instance, raw_root, step, focus=None, calls=None):
+    """The one gate every tool call passes through in this turn --
+    this turn's local stand-in for controller/execute's TRY/ON
+    timeout/ON exception handling (Section 5), which belongs to the
+    shared controller, not the Scanning Agent.
     """
     target_id = tool_input.get("target_id")
 
@@ -125,14 +172,17 @@ def _execute_tool(name, tool_input, instance, raw_root, step):
             summary = run_fuxploider(target_id, preset, instance)
             return {"tool": "fuxploider", "target_id": target_id, "preset": preset, **summary}
 
-        if name == "run_browser_check":
+        if name == "browser_xss_check":
             payload_id = tool_input.get("payload_id")
             if target_id not in BROWSER_TARGETS:
-                return {"error": f"target not allowed for run_browser_check: {target_id}"}
+                return {"error": f"target not allowed for browser_xss_check: {target_id}"}
             if payload_id not in PAYLOAD_IDS:
                 return {"error": f"unknown payload_id: {payload_id}"}
             summary = run_browser_check(target_id, payload_id, instance)
             return {"tool": "browser_check", "target_id": target_id, **summary}
+
+        if name == "get_state_summary":
+            return _state_summary(focus or [], instance, calls or [])
 
         return {"error": f"unknown tool: {name}"}
 
@@ -145,8 +195,8 @@ def run_scanning_turn(
     instance,
     raw_root,
     client=None,
-    max_tool_calls=6,
-    max_llm_calls=10,
+    max_tool_calls=MAX_STEPS_PER_SCAN_CALL,
+    max_llm_calls=MAX_LLM_CALLS_PER_TURN,
 ):
     """Run one Scanning Agent turn over the given catalog targets.
 
@@ -168,13 +218,17 @@ def run_scanning_turn(
     raw_root = Path(raw_root)
     raw_root.mkdir(parents=True, exist_ok=True)
 
-    task = (
-        f"Scan these targets on the {instance} app: {focus}. "
-        "Give one sentence of reasoning, then call one tool."
-    )
-    messages = [{"role": "user", "content": task}]
-
     calls = []
+
+    task = (
+        f"Scan these targets on the {instance} app: {focus}. Before "
+        "each tool call, give a one-sentence reason. Call one tool "
+        "per reply. When each target has a result or two failed "
+        "attempts, reply DONE with a short summary."
+    )
+    status = json.dumps(_state_summary(focus, instance, calls), indent=2)
+    messages = [{"role": "user", "content": f"{task}\n\nSTATUS:\n{status}"}]
+
     step = 0
     llm_calls = 0
 
@@ -201,6 +255,15 @@ def run_scanning_turn(
         reason = reason_blocks[0] if reason_blocks else ""
 
         if not tool_uses:
+            if getattr(response, "stop_reason", None) == "max_tokens":
+                # Section 6.2: cut off at the output limit with nothing
+                # usable yet -- ask for brevity and keep going, rather
+                # than treating a truncated ramble as the final answer.
+                messages.append({
+                    "role": "user",
+                    "content": "Your reply was cut off. Be shorter.",
+                })
+                continue
             return {"calls": calls, "final_text": reason or "(no summary given)"}
 
         first_call, *rest = tool_uses
@@ -211,7 +274,8 @@ def run_scanning_turn(
         else:
             step += 1
             summary = _execute_tool(
-                first_call.name, first_call.input, instance, raw_root, step
+                first_call.name, first_call.input, instance, raw_root, step,
+                focus=focus, calls=calls,
             )
             calls.append({
                 "tool": first_call.name,

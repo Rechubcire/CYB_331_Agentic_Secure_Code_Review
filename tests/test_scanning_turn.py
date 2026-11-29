@@ -27,8 +27,8 @@ def tool_use_block(tool_id, name, tool_input):
     return SimpleNamespace(type="tool_use", id=tool_id, name=name, input=tool_input)
 
 
-def response(blocks):
-    return SimpleNamespace(content=blocks, stop_reason="end_turn")
+def response(blocks, stop_reason="end_turn"):
+    return SimpleNamespace(content=blocks, stop_reason=stop_reason)
 
 
 def fake_run_sqlmap(target_id, preset, instance, raw_dir):
@@ -117,3 +117,70 @@ def test_stops_at_tool_call_budget(monkeypatch, tmp_path):
     )
 
     assert len(result["calls"]) == 2
+
+
+def test_initial_message_includes_status_block(monkeypatch, tmp_path):
+    monkeypatch.setattr(turn_module, "run_sqlmap", fake_run_sqlmap)
+
+    fake_client = FakeClient([
+        response([text_block("Nothing to check, stopping immediately.")]),
+    ])
+
+    run_scanning_turn(
+        focus=["sqli-search"],
+        instance="original",
+        raw_root=tmp_path,
+        client=fake_client,
+    )
+
+    first_message_content = fake_client.messages.calls[0]["messages"][0]["content"]
+    assert "STATUS:" in first_message_content
+    assert "sqli-search" in first_message_content
+
+
+def test_retries_for_brevity_when_cut_off_with_no_tool_call(monkeypatch, tmp_path):
+    monkeypatch.setattr(turn_module, "run_sqlmap", fake_run_sqlmap)
+
+    cut_off_response = response(
+        [text_block("Rambling on without ever getting to the point " * 20)],
+        stop_reason="max_tokens",
+    )
+
+    fake_client = FakeClient([
+        cut_off_response,
+        response([text_block("Okay, done. Nothing found.")]),
+    ])
+
+    result = run_scanning_turn(
+        focus=["sqli-search"],
+        instance="original",
+        raw_root=tmp_path,
+        client=fake_client,
+    )
+
+    assert len(fake_client.messages.calls) == 2
+    second_call_messages = fake_client.messages.calls[1]["messages"]
+    assert second_call_messages[-1]["content"] == "Your reply was cut off. Be shorter."
+    assert "done" in result["final_text"].lower()
+
+
+def test_get_state_summary_tool_is_dispatchable_mid_turn(monkeypatch, tmp_path):
+    monkeypatch.setattr(turn_module, "run_sqlmap", fake_run_sqlmap)
+
+    fake_client = FakeClient([
+        response([
+            text_block("Let me check my budget first."),
+            tool_use_block("t1", "get_state_summary", {}),
+        ]),
+        response([text_block("Fine, stopping here.")]),
+    ])
+
+    result = run_scanning_turn(
+        focus=["sqli-search"],
+        instance="original",
+        raw_root=tmp_path,
+        client=fake_client,
+    )
+
+    assert result["calls"][0]["tool"] == "get_state_summary"
+    assert result["calls"][0]["result"]["focus"] == ["sqli-search"]

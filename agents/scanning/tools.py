@@ -1,8 +1,8 @@
 """Tool schemas exposed to the Scanning Agent's LLM turn.
 
-Only tools with a working wrapper are listed. Add an entry here (and a
-matching branch in turn.py's _execute_tool) once a new wrapper exists --
-the loop itself does not need to change.
+Names match Section 9.1's "Tool definitions sent to the model" shape
+exactly, including browser_xss_check (not run_browser_check) and
+get_state_summary (Section 3.2's summary_for(), scanning branch).
 """
 
 SQLI_TARGETS = ["sqli-login", "sqli-search"]
@@ -42,7 +42,7 @@ SCANNING_TOOLS = [
             "reflected payloads in the raw HTTP response. Dalfox cannot "
             "see client-side-rendered Angular routes execute, so a clean "
             "dalfox result on an Angular route does not rule out XSS -- "
-            "use run_browser_check for that."
+            "use browser_xss_check for that."
         ),
         "input_schema": {
             "type": "object",
@@ -73,7 +73,7 @@ SCANNING_TOOLS = [
         },
     },
     {
-        "name": "run_browser_check",
+        "name": "browser_xss_check",
         "description": (
             "Launch a real headless browser against one catalog XSS "
             "target with a specific payload and report whether it "
@@ -91,6 +91,21 @@ SCANNING_TOOLS = [
                 "payload_id": {"type": "string", "enum": PAYLOAD_IDS},
             },
             "required": ["target_id", "payload_id"],
+        },
+    },
+    {
+        "name": "get_state_summary",
+        "description": (
+            "Check your own progress so far: which catalog targets are "
+            "in focus, what's been tried on them (tool, preset, "
+            "outcome), and how many scans you have left this turn. "
+            "Call this if you're unsure whether to keep escalating on a "
+            "target or wrap up."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
         },
     },
 ]
