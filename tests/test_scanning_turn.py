@@ -186,3 +186,63 @@ def test_get_state_summary_tool_is_dispatchable_mid_turn(monkeypatch, tmp_path):
 
     assert result["calls"][0]["tool"] == "get_state_summary"
     assert result["calls"][0]["result"]["focus"] == ["sqli-search"]
+
+
+from unittest.mock import MagicMock
+
+
+def _text_block(text):
+    block = MagicMock()
+    block.type = "text"
+    block.text = text
+    return block
+
+
+def _tool_use_block(id_, name, tool_input):
+    block = MagicMock()
+    block.type = "tool_use"
+    block.id = id_
+    block.name = name
+    block.input = tool_input
+    return block
+
+
+def test_multiple_tool_calls_in_one_reply_combine_into_one_user_message(tmp_path):
+    """Section 6.2: 'APPEND one user message with all results to
+    messages' -- if the model ever ignores one_tool_per_reply and
+    returns two tool_use blocks in a single response, both results
+    must land in ONE combined user message, not two separate ones.
+    """
+    from agents.scanning.turn import run_scanning_turn
+
+    first_response = MagicMock(stop_reason="tool_use")
+    first_response.content = [
+        _text_block("checking two things at once"),
+        _tool_use_block("call_1", "get_state_summary", {}),
+        _tool_use_block("call_2", "get_state_summary", {}),
+    ]
+
+    second_response = MagicMock(stop_reason="end_turn")
+    second_response.content = [_text_block("DONE")]
+
+    responses = [first_response, second_response]
+    seen_messages = []
+
+    def fake_create(**kwargs):
+        seen_messages.append(list(kwargs["messages"]))
+        return responses.pop(0)
+
+    client = MagicMock()
+    client.messages.create.side_effect = fake_create
+
+    run_scanning_turn(
+        focus=["sqli-login"], instance="original", raw_root=tmp_path, client=client,
+    )
+
+    messages_at_second_call = seen_messages[1]
+    last_user_message = messages_at_second_call[-1]
+    assert last_user_message["role"] == "user"
+    assert len(last_user_message["content"]) == 2
+    assert {b["tool_use_id"] for b in last_user_message["content"]} == {"call_1", "call_2"}
+    rejected = next(b for b in last_user_message["content"] if b["tool_use_id"] == "call_2")
+    assert "one tool per reply" in rejected["content"]

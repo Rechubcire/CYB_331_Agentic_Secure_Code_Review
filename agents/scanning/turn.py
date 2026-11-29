@@ -16,6 +16,7 @@ there's no persistent, cross-turn state object to hook into yet.
 
 import json
 import os
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -40,6 +41,12 @@ from agents.scanning.tools import (
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+# Section 8: "GIT [...] means RUN git inside work/juice-shop" -- the
+# patched working copy scripts/make_work_copy.sh builds. R3/R4 own that
+# script; it may not exist yet on a given machine, so _current_build()
+# below must never crash a real scan over this being absent.
+WORK_JUICE_SHOP_DIR = PROJECT_ROOT / "work" / "juice-shop"
 
 # Section 3.1: limits.max_steps_per_scan_call / .max_llm_calls_per_turn.
 # config/settings.json doesn't exist yet (R4's shared-config file), so
@@ -82,6 +89,33 @@ def _new_state():
     return {"scans": [], "counters": {"scans": 0}}
 
 
+def _current_build(instance):
+    """Section 9.7: scan.build records what the scan actually ran
+    against -- the patched working copy's commit, or the literal
+    string "original" for the baseline instance that's never patched.
+    Section 11.2's readiness check later gates coverage on
+    "every target has a scan with build = build", so this has to be a
+    real, stable value, not a placeholder -- but work/juice-shop
+    (R3/R4's own script output) may not exist yet on a given machine,
+    so this must never raise.
+    """
+    if instance != "patched":
+        return "original"
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=WORK_JUICE_SHOP_DIR,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if result.returncode == 0:
+            return result.stdout.strip()
+    except Exception:
+        pass
+    return "unknown"
+
+
 def start_scan(state, tool, target_id, preset_or_payload_id, instance, reason, raw_root):
     """Section 9.7: record a scan before running it. One shared
     sequential id counter across every tool (a sqlmap scan can be
@@ -97,6 +131,7 @@ def start_scan(state, tool, target_id, preset_or_payload_id, instance, reason, r
         "target_id": target_id,
         "preset_or_payload_id": preset_or_payload_id,
         "instance": instance,
+        "build": _current_build(instance),
         "reason": reason,
         "started_at": datetime.now(timezone.utc),
         "raw_dir": raw_dir,
@@ -131,6 +166,7 @@ def finish_scan(scan, summary):
         "target_id": scan["target_id"],
         "preset": scan["preset_or_payload_id"],
         "instance": scan["instance"],
+        "build": scan["build"],
         "outcome": scan["outcome"],
         "duration_s": scan["duration_s"],
         "reason": scan["reason"],
@@ -171,17 +207,19 @@ def _state_summary(focus, instance, state):
     }
 
 
-def _tool_result_block(tool_use_id, summary):
+def _tool_result_content_block(tool_use_id, summary):
+    """One content block for one tool call's result. Section 6.2:
+    multiple of these (one per request in a single reply) get combined
+    into ONE user message -- see run_scanning_turn's main loop. This
+    used to build a whole separate user message per call, which would
+    have sent multiple consecutive user-role messages to the API if the
+    model ever returned more than one tool_use in a single reply.
+    """
     return {
-        "role": "user",
-        "content": [
-            {
-                "type": "tool_result",
-                "tool_use_id": tool_use_id,
-                "content": json.dumps(summary),
-                "is_error": "error" in summary,
-            }
-        ],
+        "type": "tool_result",
+        "tool_use_id": tool_use_id,
+        "content": json.dumps(summary),
+        "is_error": "error" in summary,
     }
 
 
@@ -359,7 +397,6 @@ def run_scanning_turn(
             return {"calls": calls, "final_text": reason or "(no summary given)"}
 
         first_call, *rest = tool_uses
-        tool_result_messages = []
 
         if step >= max_tool_calls:
             summary = {"error": "tool budget used up — give your final answer"}
@@ -375,12 +412,13 @@ def run_scanning_turn(
                 "result": summary,
             })
 
-        tool_result_messages.append(_tool_result_block(first_call.id, summary))
-
+        # Section 6.2: "APPEND one user message with all results to
+        # messages" -- every request in this reply gets its own
+        # tool_result content block, but they all land in ONE user
+        # message, not one message per call.
+        content_blocks = [_tool_result_content_block(first_call.id, summary)]
         for extra in rest:
-            tool_result_messages.append(
-                _tool_result_block(extra.id, {"error": "one tool per reply — not run"})
+            content_blocks.append(
+                _tool_result_content_block(extra.id, {"error": "one tool per reply — not run"})
             )
-
-        for msg in tool_result_messages:
-            messages.append(msg)
+        messages.append({"role": "user", "content": content_blocks})

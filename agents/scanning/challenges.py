@@ -74,7 +74,7 @@ def check_challenges(instance="original"):
 
     url = ALLOWED_INSTANCES[instance] + "/api/Challenges"
 
-    with urlopen(url, timeout=10) as response:
+    with urlopen(url, timeout=15) as response:
         data = json.load(response)
 
     all_statuses = parse_challenges(data)

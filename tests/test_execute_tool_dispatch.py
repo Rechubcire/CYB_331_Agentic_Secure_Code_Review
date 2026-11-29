@@ -178,3 +178,21 @@ def test_get_state_summary_counts_completed_scans_and_excludes_errors(mock_run_s
     assert len(result["scans_so_far"]) == 1
     assert result["scans_so_far"][0]["outcome"] == "none"
     assert result["scans_left"] == MAX_SCANS - 1
+
+
+def test_start_scan_records_build_original_for_original_instance(tmp_path):
+    from agents.scanning.turn import start_scan
+
+    state = _new_state()
+    scan = start_scan(state, "sqlmap", "sqli-login", "confirm", "original", "reason", tmp_path)
+    assert scan["build"] == "original"
+
+
+def test_current_build_never_raises_for_patched_instance():
+    from agents.scanning.turn import _current_build
+
+    # work/juice-shop may not exist yet on this machine (R3/R4's own
+    # script output) -- this must return a string either way, never raise.
+    result = _current_build("patched")
+    assert isinstance(result, str)
+    assert result != ""
