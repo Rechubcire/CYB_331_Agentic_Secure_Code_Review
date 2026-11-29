@@ -20,8 +20,9 @@ def parse_sqlmap_output(
     )
 
     parameters = list(re.finditer(
-        r"Parameter:\s*(\S+)\s*\(([^)]+)\)",
+        r"Parameter:\s*(.+?)\s*\((.+)\)\s*$",
         stdout,
+        re.MULTILINE,
     ))
 
     for index, parameter in enumerate(parameters):

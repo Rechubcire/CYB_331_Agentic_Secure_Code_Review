@@ -1,0 +1,27 @@
+import pytest
+
+from agents.scanning.sqlmap_wrapper import build_sqlmap_command
+
+
+def test_search_command_uses_get_param():
+    argv = build_sqlmap_command("sqli-search", "confirm", "original", "/tmp/out")
+    assert argv[0] == "sqlmap"
+    assert "-u" in argv and "http://127.0.0.1:3000/rest/products/search?q=apple" in argv
+    assert "-p" in argv and "q" in argv
+    assert "--flush-session" in argv
+
+
+def test_login_command_uses_post_body():
+    argv = build_sqlmap_command("sqli-login", "confirm", "original", "/tmp/out")
+    assert "--method" in argv and "POST" in argv
+    assert any('"email": "*"' in a for a in argv)
+
+
+def test_rejects_unknown_target():
+    with pytest.raises(ValueError):
+        build_sqlmap_command("upload", "confirm", "original", "/tmp/out")
+
+
+def test_rejects_unknown_preset():
+    with pytest.raises(ValueError):
+        build_sqlmap_command("sqli-search", "nonexistent", "original", "/tmp/out")

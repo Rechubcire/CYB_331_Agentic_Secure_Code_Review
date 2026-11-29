@@ -1,11 +1,22 @@
 {
     "sqli-login": {
         "category": "SQL injection",
-        "tools": ["sqlmap"]
+        "tools": ["sqlmap"],
+        "endpoint": {
+            "method": "POST",
+            "path": "/rest/user/login",
+            "body": {"email": "*", "password": "x"}
+        }
     },
     "sqli-search": {
         "category": "SQL injection",
-        "tools": ["sqlmap"]
+        "tools": ["sqlmap"],
+        "endpoint": {
+            "method": "GET",
+            "path": "/rest/products/search",
+            "param": "q",
+            "sample_value": "apple"
+        }
     },
     "xss-search": {
         "category": "XSS",
