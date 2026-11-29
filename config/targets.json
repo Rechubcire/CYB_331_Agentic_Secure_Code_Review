@@ -23,7 +23,8 @@
         "tools": ["dalfox", "browser_check"],
         "endpoint": {
             "page": "/#/search?q=FUZZ",
-            "analyze_external_js": true
+            "analyze_external_js": true,
+            "browser_page": "/#/search?q=FUZZ"
         }
     },
     "xss-track": {
@@ -31,12 +32,17 @@
         "tools": ["dalfox", "browser_check"],
         "endpoint": {
             "page": "/rest/track-order/FUZZ",
-            "analyze_external_js": false
+            "analyze_external_js": false,
+            "browser_page": "/#/track-result?id=FUZZ"
         }
     },
     "xss-product": {
         "category": "XSS",
-        "tools": ["browser_check"]
+        "tools": ["browser_check"],
+        "endpoint": {
+            "product_path": "/api/Products/1",
+            "browser_page": "/#/search"
+        }
     },
     "upload": {
         "category": "Unsafe file upload",
