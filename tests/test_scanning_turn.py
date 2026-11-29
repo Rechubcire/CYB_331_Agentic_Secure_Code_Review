@@ -246,3 +246,60 @@ def test_multiple_tool_calls_in_one_reply_combine_into_one_user_message(tmp_path
     assert {b["tool_use_id"] for b in last_user_message["content"]} == {"call_1", "call_2"}
     rejected = next(b for b in last_user_message["content"] if b["tool_use_id"] == "call_2")
     assert "one tool per reply" in rejected["content"]
+
+
+def test_scan_ids_persist_across_calls_sharing_one_state(monkeypatch, tmp_path):
+    """Section 9.7/14.3: scanning_turn(state, focus, instance) takes one
+    shared state object meant to live for the whole run, not just one
+    call -- so a second call reusing the same state must continue the
+    scan id counter (S-003, ...) instead of resetting to S-001. Reusing
+    the same raw_root across both calls also proves the fix is load-
+    bearing: with the old always-fresh state, the second call's first
+    scan would collide on raw_root/S-001, which already exists.
+    """
+    monkeypatch.setattr(turn_module, "run_sqlmap", fake_run_sqlmap)
+
+    shared_state = turn_module._new_state()
+
+    first_client = FakeClient([
+        response([
+            text_block("Checking sqli-search."),
+            tool_use_block("t1", "run_sqlmap", {"target_id": "sqli-search", "preset": "confirm"}),
+        ]),
+        response([
+            text_block("Escalating."),
+            tool_use_block("t2", "run_sqlmap", {"target_id": "sqli-search", "preset": "deep"}),
+        ]),
+        response([text_block("Done with sqli-search.")]),
+    ])
+
+    first_result = run_scanning_turn(
+        focus=["sqli-search"],
+        instance="original",
+        raw_root=tmp_path,
+        state=shared_state,
+        client=first_client,
+    )
+
+    assert [c["result"]["tool"] for c in first_result["calls"]] == ["sqlmap", "sqlmap"]
+    assert [s["id"] for s in shared_state["scans"]] == ["S-001", "S-002"]
+
+    second_client = FakeClient([
+        response([
+            text_block("Checking sqli-login too."),
+            tool_use_block("t3", "run_sqlmap", {"target_id": "sqli-login", "preset": "confirm"}),
+        ]),
+        response([text_block("Done with sqli-login.")]),
+    ])
+
+    run_scanning_turn(
+        focus=["sqli-login"],
+        instance="original",
+        raw_root=tmp_path,
+        state=shared_state,
+        client=second_client,
+    )
+
+    assert len(shared_state["scans"]) == 3
+    assert shared_state["scans"][-1]["id"] == "S-003"
+

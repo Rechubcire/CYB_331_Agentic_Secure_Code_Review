@@ -10,8 +10,13 @@ branch doesn't have them either -- see agents/orchestrator/* instead).
 Until they exist, this module stands in for all of it: run_scanning_turn
 mirrors Section 6.2's loop shape, _execute_tool mirrors Section 5's
 execute() error handling, and start_scan/finish_scan/_new_state mirror
-Section 9.7/3.2's state-tracking -- all scoped to a single turn, since
-there's no persistent, cross-turn state object to hook into yet.
+Section 9.7/3.2's state-tracking. Sections 9.7 and 14.3 both show the
+real scanning_turn(state, focus, instance) taking ONE shared state
+object, built once per run and reused across many calls -- so
+run_scanning_turn below accepts an optional external `state` for the
+same purpose: scan ids then keep incrementing across calls instead of
+resetting to S-001 each time. A fresh, turn-local state is still built
+when none is passed, so existing single-call callers are unaffected.
 """
 
 import json
@@ -323,6 +328,7 @@ def run_scanning_turn(
     focus,
     instance,
     raw_root,
+    state=None,
     client=None,
     max_tool_calls=MAX_STEPS_PER_SCAN_CALL,
     max_llm_calls=MAX_LLM_CALLS_PER_TURN,
@@ -332,6 +338,12 @@ def run_scanning_turn(
     focus: list of target_ids to scan this turn (e.g. ["sqli-search"]).
     instance: "original" or "patched".
     raw_root: Path; each scan's raw output goes under here (by scan id).
+    state: optional shared state dict (Section 9.7/14.3's
+        scanning_turn(state, focus, instance)) -- pass the SAME object
+        across multiple calls in one run so scan ids keep incrementing
+        instead of resetting. A fresh, turn-local one is built if
+        omitted, matching this function's previous single-call-only
+        behavior.
     client: injected Anthropic client for tests; real one built if None.
     Returns {"calls": [...], "final_text": str}.
     """
@@ -347,7 +359,8 @@ def run_scanning_turn(
     raw_root = Path(raw_root)
     raw_root.mkdir(parents=True, exist_ok=True)
 
-    state = _new_state()
+    if state is None:
+        state = _new_state()
     calls = []
 
     task = (
