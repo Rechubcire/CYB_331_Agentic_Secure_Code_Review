@@ -209,7 +209,13 @@ def _state_summary(focus, instance, state):
             "outcome": scan.get("outcome"),
         }
         for scan in state["scans"]
-        if "outcome" in scan  # exclude started-but-never-finished scans
+        # Only this instance's own scan history: a scan on :3000
+        # (original) says nothing about whether this target has been
+        # checked on :3001 (patched) yet. Mixing instances here made
+        # the model think a target already covered on one instance
+        # was covered on both, so it silently skipped re-scanning it
+        # on the other -- the whole point of having two instances.
+        if scan.get("instance") == instance and "outcome" in scan
     ]
 
     return {
