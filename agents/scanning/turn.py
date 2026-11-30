@@ -368,7 +368,7 @@ def run_scanning_turn(
         omitted, matching this function's previous single-call-only
         behavior.
     client: injected Anthropic client for tests; real one built if None.
-    Returns {"calls": [...], "final_text": str}.
+    Returns {"calls": [...], "final_text": str, "usage": [{model, input_tokens, output_tokens}]}.
     """
     if client is None:
         load_dotenv(PROJECT_ROOT / ".env")
@@ -397,11 +397,12 @@ def run_scanning_turn(
 
     step = 0
     llm_calls = 0
+    usage = []
 
     while True:
         llm_calls += 1
         if llm_calls > max_llm_calls:
-            return {"calls": calls, "final_text": "turn did not finish (llm call budget)"}
+            return {"calls": calls, "final_text": "turn did not finish (llm call budget)", "usage": usage}
 
         try:
             response = client.messages.create(
@@ -412,8 +413,12 @@ def run_scanning_turn(
                 messages=messages,
             )
         except APIError as exc:
-            return {"calls": calls, "final_text": f"LLM API error: {exc}"}
+            return {"calls": calls, "final_text": f"LLM API error: {exc}", "usage": usage}
 
+        u = getattr(response, "usage", None)
+        usage.append({"model": getattr(response, "model", model),
+                      "input_tokens": getattr(u, "input_tokens", 0) or 0,
+                      "output_tokens": getattr(u, "output_tokens", 0) or 0})
         messages.append(_assistant_block(response))
 
         tool_uses = [b for b in response.content if b.type == "tool_use"]
@@ -430,7 +435,7 @@ def run_scanning_turn(
                     "content": "Your reply was cut off. Be shorter.",
                 })
                 continue
-            return {"calls": calls, "final_text": reason or "(no summary given)"}
+            return {"calls": calls, "final_text": reason or "(no summary given)", "usage": usage}
 
         first_call, *rest = tool_uses
 

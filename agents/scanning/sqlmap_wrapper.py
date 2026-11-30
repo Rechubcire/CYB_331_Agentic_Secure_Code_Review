@@ -67,14 +67,15 @@ def run_sqlmap(target_id, preset, instance, raw_dir):
     except subprocess.TimeoutExpired as exc:
         raise TimeoutError(f"sqlmap timed out after {SQLMAP_TIMEOUT_S}s") from exc
 
-    # Persisted so the Scanning->Triage envelope adapter has real raw text to
-    # hand Triage's parse_sqlmap(): sqlmap's own --output-dir log file
-    # (raw_dir/127.0.0.1/log) does not include the console summary lines
-    # ("all tested parameters do not appear to be injectable", "[*] ending
-    # @...") that parse_sqlmap() checks for on a clean / no-finding run.
-    Path(raw_dir).joinpath("out.txt").write_text(
-        completed.stdout + "\n" + completed.stderr, encoding="utf-8"
-    )
+    # Keep the console output: triage parses it from raw_dir/out.txt
+    # (sqlmap's own --output-dir log lacks the "not injectable" and
+    # "ending @" lines that tell a clean run from a failed one).
+    try:
+        (Path(raw_dir) / "out.txt").write_text(
+            (completed.stdout or "") + "\n" + (completed.stderr or ""), encoding="utf-8"
+        )
+    except (OSError, TypeError):
+        pass
 
     return parse_sqlmap_output(
         stdout=completed.stdout,
