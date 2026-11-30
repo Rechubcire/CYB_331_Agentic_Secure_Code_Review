@@ -1,0 +1,15 @@
+{
+    "dalfox": {
+        "params": [],
+        "js-analysis": ["--analyze-external-js"]
+    },
+    "sqlmap": {
+        "confirm": ["--level", "1", "--risk", "1"],
+        "deep": ["--level", "3", "--risk", "2"],
+        "schema": ["--level", "3", "--risk", "2", "--tables", "--dump", "--exclude-sysdbs"]
+    },
+    "fuxploider": {
+        "types": ["-n", "15", "--not-regex", "\"error\"", "--true-regex", ".+"],
+        "size": []
+    }
+}

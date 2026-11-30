@@ -1,0 +1,5 @@
+{
+    "iframe-alert": "<iframe src=\"javascript:alert(`xss`)\">",
+    "img-onerror": "<img src=x onerror=alert(`xss`)>",
+    "script-tag": "<script>alert(`xss`)</script>"
+}

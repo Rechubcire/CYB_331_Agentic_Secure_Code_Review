@@ -1,0 +1,67 @@
+{
+    "sqli-login": {
+        "category": "SQL injection",
+        "tools": ["sqlmap"],
+        "endpoint": {
+            "method": "POST",
+            "path": "/rest/user/login",
+            "body": {"email": "*", "password": "x"}
+        },
+        "challenges": ["loginAdminChallenge"],
+        "mode": "strict"
+    },
+    "sqli-search": {
+        "category": "SQL injection",
+        "tools": ["sqlmap"],
+        "endpoint": {
+            "method": "GET",
+            "path": "/rest/products/search",
+            "param": "q",
+            "sample_value": "apple"
+        },
+        "challenges": ["unionSqlInjectionChallenge", "dbSchemaChallenge"],
+        "mode": "strict"
+    },
+    "xss-search": {
+        "category": "XSS",
+        "tools": ["dalfox", "browser_check"],
+        "endpoint": {
+            "page": "/#/search?q=FUZZ",
+            "analyze_external_js": true,
+            "browser_page": "/#/search?q=FUZZ"
+        },
+        "challenges": ["localXssChallenge"],
+        "mode": "advisory"
+    },
+    "xss-track": {
+        "category": "XSS",
+        "tools": ["dalfox", "browser_check"],
+        "endpoint": {
+            "page": "/rest/track-order/FUZZ",
+            "analyze_external_js": false,
+            "browser_page": "/#/track-result?id=FUZZ"
+        },
+        "challenges": ["reflectedXssChallenge"],
+        "mode": "advisory"
+    },
+    "xss-product": {
+        "category": "XSS",
+        "tools": ["browser_check"],
+        "endpoint": {
+            "product_path": "/api/Products/1",
+            "browser_page": "/#/search"
+        },
+        "challenges": ["restfulXssChallenge"],
+        "mode": "advisory"
+    },
+    "upload": {
+        "category": "Unsafe file upload",
+        "tools": ["fuxploider"],
+        "endpoint": {
+            "form_action": "/file-upload",
+            "input_name": "file"
+        },
+        "challenges": ["uploadTypeChallenge", "uploadSizeChallenge"],
+        "mode": "strict"
+    }
+}

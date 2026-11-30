@@ -65,17 +65,17 @@ The original app scores about **8** as a baseline. A run also stops after 15 rou
 | `upload` | `POST /file-upload` (field `file`) | Upload — CWE-434 / CWE-770 | fuxploider |
 
 ## Requirements
-
 | Item | Version |
 |---|---|
 | Hypervisor | VMware Workstation Pro / Fusion, or VirtualBox 7 |
 | Guest OS | Ubuntu 24.04 LTS (4 CPU cores, 8 GB RAM, 40 GB disk, NAT networking) |
-| Docker | `docker.io` from apt; image `bkimminich/juice-shop:v20.4.0` |
-| Node.js | 22 (Juice Shop supports 22–26), via nvm |
-| Python | 3.12 (Ubuntu 24.04 default) in a venv with `anthropic`, `python-dotenv`, `playwright` |
-| sqlmap | From apt. _TODO: pin version_ |
-| Dalfox | v3 via snap. _TODO: pin version_ |
-| fuxploider | From GitHub, in its own venv. _TODO: pin commit_ |
+| Docker | 29.1.3; image `bkimminich/juice-shop:v20.4.0` |
+| Node.js | 22.23.5, via nvm |
+| npm | 11.21.3 |
+| Python | 3.12.3, in a venv with `anthropic`, `python-dotenv`, `playwright`, `pytest` |
+| sqlmap | 1.8.4 stable, from apt |
+| Dalfox | 3.3.0 via Snap (revision 1767) |
+| fuxploider | Commit `75a81fffc784205b23a9237be7ef295ddbcc6ab2`, in its own venv |
 | LLM API | An Anthropic API key with a monthly spend limit |
 
 ## Setup
