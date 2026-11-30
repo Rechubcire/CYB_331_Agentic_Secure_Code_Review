@@ -100,11 +100,14 @@ def write_patch(args: dict[str, Any], state: dict[str, Any], *, finding_id: str,
             return {"error": reason}
 
     branch = branch_name(finding_id, attempt)
+    fixes = state.setdefault("fixes", [])
     try:
         if git.current_branch() != HARDENED:
             git.discard()
             git.switch(HARDENED)
         git.delete_branch(branch)  # a second write_patch in the same attempt starts over
+        fixes[:] = [x for x in fixes if not (x.get("finding_id") == finding_id
+                                              and x.get("attempt") == attempt)]
         git.create_branch(branch, HARDENED)
     except GitError as exc:
         return {"error": f"could not prepare {branch}: {exc}"}
@@ -138,9 +141,6 @@ def write_patch(args: dict[str, Any], state: dict[str, Any], *, finding_id: str,
         pass
     diff_stat = git.diff_stat(HARDENED, branch)
 
-    fixes = state.setdefault("fixes", [])
-    fixes[:] = [x for x in fixes if not (x.get("finding_id") == finding_id
-                                          and x.get("attempt") == attempt)]
     fix = {"finding_id": finding_id, "attempt": attempt, "branch": branch, "files": files,
            "explanation": {k: explanation[k] for k in EXPLANATION_KEYS}, "commit": commit,
            "patch_file": str(patch_file), "verify": None, "status": "pending",
