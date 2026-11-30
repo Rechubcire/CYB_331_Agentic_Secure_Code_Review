@@ -59,8 +59,11 @@ WORK_JUICE_SHOP_DIR = PROJECT_ROOT / "work" / "juice-shop"
 MAX_STEPS_PER_SCAN_CALL = 8
 MAX_LLM_CALLS_PER_TURN = 12
 
-# limits.max_scans -- a whole-run budget. Without controller/state.py's
-# cross-turn counters, this can only be approximated turn-locally.
+# limits.max_scans -- a whole-run budget. controller/state.py's new_state()
+# (merged into dev via PR #9, after this module was written) now populates
+# state["limits"]["max_scans"] from the real config/settings.json -- see
+# _max_scans() below. MAX_SCANS stays as the default for this module's own
+# turn-local _new_state(), which has no "limits" key.
 MAX_SCANS = 60
 
 SYSTEM_PROMPT = """\
@@ -84,6 +87,16 @@ When every target in your focus has a confirmed result, or you have
 tried all presets available to you on it, stop calling tools and
 reply DONE with a short summary of what you found.
 """
+
+
+def _max_scans(state):
+    """Section 3.1's limits.max_scans. Reads state["limits"]["max_scans"]
+    when running under the real controller (controller/state.py's
+    new_state() populates this from config/settings.json); falls back to
+    this module's MAX_SCANS default when state has no "limits" key, which
+    is true of this module's own turn-local _new_state().
+    """
+    return state.get("limits", {}).get("max_scans", MAX_SCANS)
 
 
 def _new_state():
@@ -208,7 +221,7 @@ def _state_summary(focus, instance, state):
             if target_id in TARGET_CATALOG
         },
         "scans_so_far": scans_so_far,
-        "scans_left": max(0, MAX_SCANS - state["counters"]["scans"]),
+        "scans_left": max(0, _max_scans(state) - state["counters"]["scans"]),
     }
 
 
@@ -264,7 +277,7 @@ def _execute_tool(name, tool_input, state, instance, raw_root, reason, focus):
             return {"error": f"target not allowed for run_sqlmap: {target_id}"}
         if preset not in SQLMAP_PRESETS:
             return {"error": f"unknown preset: {preset}"}
-        if state["counters"]["scans"] >= MAX_SCANS:
+        if state["counters"]["scans"] >= _max_scans(state):
             return {"error": "scan budget used up"}
         scan = start_scan(state, "sqlmap", target_id, preset, instance, reason, raw_root)
         try:
@@ -280,7 +293,7 @@ def _execute_tool(name, tool_input, state, instance, raw_root, reason, focus):
             return {"error": f"target not allowed for run_dalfox: {target_id}"}
         if preset not in DALFOX_PRESETS:
             return {"error": f"unknown preset: {preset}"}
-        if state["counters"]["scans"] >= MAX_SCANS:
+        if state["counters"]["scans"] >= _max_scans(state):
             return {"error": "scan budget used up"}
         scan = start_scan(state, "dalfox", target_id, preset, instance, reason, raw_root)
         try:
@@ -302,7 +315,7 @@ def _execute_tool(name, tool_input, state, instance, raw_root, reason, focus):
             return {"error": f"target not allowed for run_fuxploider: {target_id}"}
         if preset not in FUXPLOIDER_PRESETS:
             return {"error": f"unknown preset: {preset}"}
-        if state["counters"]["scans"] >= MAX_SCANS:
+        if state["counters"]["scans"] >= _max_scans(state):
             return {"error": "scan budget used up"}
         scan = start_scan(state, "fuxploider", target_id, preset, instance, reason, raw_root)
         try:
@@ -318,7 +331,7 @@ def _execute_tool(name, tool_input, state, instance, raw_root, reason, focus):
             return {"error": f"target not allowed for browser_xss_check: {target_id}"}
         if payload_id not in PAYLOAD_IDS:
             return {"error": f"unknown payload_id: {payload_id}"}
-        if state["counters"]["scans"] >= MAX_SCANS:
+        if state["counters"]["scans"] >= _max_scans(state):
             return {"error": "scan budget used up"}
         scan = start_scan(state, "browser_check", target_id, payload_id, instance, reason, raw_root)
         try:
