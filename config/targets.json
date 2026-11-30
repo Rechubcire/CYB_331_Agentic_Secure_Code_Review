@@ -2,6 +2,7 @@
     "sqli-login": {
         "category": "SQL injection",
         "tools": ["sqlmap"],
+        "files": ["routes/login.ts"],
         "endpoint": {
             "method": "POST",
             "path": "/rest/user/login",
@@ -13,6 +14,7 @@
     "sqli-search": {
         "category": "SQL injection",
         "tools": ["sqlmap"],
+        "files": ["routes/search.ts"],
         "endpoint": {
             "method": "GET",
             "path": "/rest/products/search",
@@ -25,6 +27,7 @@
     "xss-search": {
         "category": "XSS",
         "tools": ["dalfox", "browser_check"],
+        "files": ["frontend/src/app/search-result/search-result.component.ts"],
         "endpoint": {
             "page": "/#/search?q=FUZZ",
             "analyze_external_js": true,
@@ -36,6 +39,7 @@
     "xss-track": {
         "category": "XSS",
         "tools": ["dalfox", "browser_check"],
+        "files": ["routes/trackOrder.ts", "frontend/src/app/track-result/track-result.component.ts"],
         "endpoint": {
             "page": "/rest/track-order/FUZZ",
             "analyze_external_js": false,
@@ -47,6 +51,7 @@
     "xss-product": {
         "category": "XSS",
         "tools": ["browser_check"],
+        "files": ["models/product.ts", "frontend/src/app/search-result/search-result.component.ts"],
         "endpoint": {
             "product_path": "/api/Products/1",
             "browser_page": "/#/search"
@@ -57,6 +62,7 @@
     "upload": {
         "category": "Unsafe file upload",
         "tools": ["fuxploider"],
+        "files": ["routes/fileUpload.ts"],
         "endpoint": {
             "form_action": "/file-upload",
             "input_name": "file"
