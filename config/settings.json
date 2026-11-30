@@ -1,0 +1,51 @@
+{
+    "instances": {
+        "original": "http://127.0.0.1:3000",
+        "patched": "http://127.0.0.1:3001"
+    },
+    "juice_shop": {
+        "version": "v20.4.0",
+        "image": "bkimminich/juice-shop:v20.4.0",
+        "container": "juice-shop",
+        "tarball_sha256": null
+    },
+    "limits": {
+        "max_rounds": 15,
+        "no_improve_rounds": 3,
+        "max_scans": 60,
+        "max_steps_per_scan_call": 8,
+        "max_fix_attempts": 2,
+        "max_diff_lines": 80,
+        "max_tool_calls_per_turn": 8,
+        "max_llm_calls_per_turn": 12
+    },
+    "budget": {
+        "max_spend_usd": 5.0,
+        "max_minutes": 120
+    },
+    "score": {
+        "penalty": {"critical": 25, "high": 15, "medium": 8, "low": 3},
+        "ready": 85
+    },
+    "timeouts": {
+        "sqlmap": 300,
+        "dalfox": 300,
+        "fuxploider": 300,
+        "browser": 30,
+        "build_server": 180,
+        "build_frontend": 1200,
+        "boot": 120,
+        "http": 15
+    },
+    "upload": {
+        "allowed_types": ["pdf", "zip"],
+        "max_bytes": 100000
+    },
+    "prices_per_million_tokens": {
+        "claude-opus-5-5": {"input": 4.00, "output": 20.00},
+        "claude-sonnet-5-5": {"input": 2.00, "output": 10.00},
+        "claude-haiku-5-5": {"input": 0.10, "output": 0.50},
+        "claude-fable-5-2": {"input": 8.00, "output": 40.00},
+        "default": {"input": 8.00, "output": 40.00}
+    }
+}
