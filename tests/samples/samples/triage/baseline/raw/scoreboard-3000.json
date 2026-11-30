@@ -1,0 +1,60 @@
+{
+ "status": "success",
+ "data": [
+  {
+   "key": "loginAdminChallenge",
+   "name": "loginAdminChallenge",
+   "solved": true
+  },
+  {
+   "key": "loginJimChallenge",
+   "name": "loginJimChallenge",
+   "solved": false
+  },
+  {
+   "key": "loginBenderChallenge",
+   "name": "loginBenderChallenge",
+   "solved": false
+  },
+  {
+   "key": "unionSqlInjectionChallenge",
+   "name": "unionSqlInjectionChallenge",
+   "solved": true
+  },
+  {
+   "key": "dbSchemaChallenge",
+   "name": "dbSchemaChallenge",
+   "solved": false
+  },
+  {
+   "key": "localXssChallenge",
+   "name": "localXssChallenge",
+   "solved": true
+  },
+  {
+   "key": "reflectedXssChallenge",
+   "name": "reflectedXssChallenge",
+   "solved": true
+  },
+  {
+   "key": "restfulXssChallenge",
+   "name": "restfulXssChallenge",
+   "solved": true
+  },
+  {
+   "key": "uploadTypeChallenge",
+   "name": "uploadTypeChallenge",
+   "solved": true
+  },
+  {
+   "key": "uploadSizeChallenge",
+   "name": "uploadSizeChallenge",
+   "solved": true
+  },
+  {
+   "key": "scoreBoardChallenge",
+   "name": "scoreBoardChallenge",
+   "solved": true
+  }
+ ]
+}
