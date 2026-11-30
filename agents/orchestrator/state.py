@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Literal
 
 Severity = Literal["critical", "high", "medium", "low"]
-FindingStatus = Literal["open", "fixed", "abandoned"]
+FindingStatus = Literal["open", "fixed", "not_reproduced", "abandoned"]
 
 # Same weights as the safety score in README.md; used here only to rank work.
 SEVERITY_PENALTY: dict[str, int] = {"critical": 25, "high": 15, "medium": 8, "low": 3}

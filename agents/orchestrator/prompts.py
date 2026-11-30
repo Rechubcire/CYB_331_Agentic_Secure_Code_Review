@@ -10,7 +10,8 @@ two local copies of OWASP Juice Shop (a deliberately vulnerable training app) on
 127.0.0.1:3000 (original) and 127.0.0.1:3001 (the copy being patched).
 
 Each round you pick exactly one next step for a team of specialist agents:
-- scan: the Scanning Agent probes one catalog target (SQLi, XSS, file upload).
+- scan: the Scanning Agent probes one catalog target (SQLi, XSS, file upload), or
+  target_id "all" for every target in unscanned_targets in one turn.
 - triage: the Triage Agent de-duplicates raw scanner hits, maps CWE/OWASP and ranks severity.
 - remediate: the Remediation Agent fixes one open finding on its own branch; the
   controller then verifies it (scanner clean, challenge unsolved, smoke tests pass).

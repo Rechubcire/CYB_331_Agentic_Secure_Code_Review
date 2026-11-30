@@ -8,17 +8,18 @@
 
 from __future__ import annotations
 
+from controller import config
+
 from .actions import Action, Decision
 from .state import RoundState
 
-# TODO(R1): load from config/ once the target catalog file is committed.
-TARGET_IDS: frozenset[str] = frozenset(
-    {"sqli-login", "sqli-search", "xss-search", "xss-track", "xss-product", "upload"}
-)
+# Catalog and limits come from config/targets.json and config/settings.json.
+TARGET_IDS: frozenset[str] = frozenset(config.target_ids())
+ALL_TARGETS = "all"   # scan target meaning "every target not scanned yet"
 
-MAX_ROUNDS = 15
-MAX_ROUNDS_WITHOUT_IMPROVEMENT = 3
-MAX_FIX_ATTEMPTS = 2
+MAX_ROUNDS = config.limit("max_rounds")
+MAX_ROUNDS_WITHOUT_IMPROVEMENT = config.limit("no_improve_rounds")
+MAX_FIX_ATTEMPTS = config.limit("max_fix_attempts")
 MAX_REASON_CHARS = 200
 
 
@@ -41,8 +42,11 @@ def validate(decision: Decision, state: RoundState) -> list[str]:
     a = decision.action
 
     if a is Action.SCAN:
-        if decision.target_id not in TARGET_IDS:
-            errors.append(f"scan needs a catalog target_id, got {decision.target_id!r}")
+        if decision.target_id == ALL_TARGETS:
+            if not state.unscanned_targets:
+                errors.append("every target is already scanned; scan one target id instead of 'all'")
+        elif decision.target_id not in TARGET_IDS:
+            errors.append(f"scan needs a catalog target_id or 'all', got {decision.target_id!r}")
     elif decision.target_id is not None:
         errors.append("target_id is only allowed with 'scan'")
 
@@ -72,6 +76,9 @@ def clean(decision: Decision) -> Decision:
 
 def fallback(state: RoundState) -> Decision:
     """Deterministic next step: scan -> triage -> fix biggest penalty -> readiness -> finish."""
+    if len(state.unscanned_targets) > 1:
+        return Decision(action=Action.SCAN, target_id=ALL_TARGETS,
+                        reason=f"fallback: {len(state.unscanned_targets)} targets not scanned yet")
     if state.unscanned_targets:
         t = sorted(state.unscanned_targets)[0]
         return Decision(action=Action.SCAN, target_id=t, reason=f"fallback: {t} not scanned yet")
