@@ -22,7 +22,8 @@ class Decision(BaseModel):
 
     action: Action
     target_id: str | None = Field(
-        default=None, description="Catalog target id. Required for 'scan', otherwise null."
+        default=None,
+        description="Catalog target id, or 'all' for every unscanned target. Required for 'scan', otherwise null.",
     )
     finding_id: str | None = Field(
         default=None, description="Open finding id. Required for 'remediate', otherwise null."
