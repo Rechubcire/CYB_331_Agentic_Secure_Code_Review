@@ -60,7 +60,9 @@ def test_run_dalfox_dispatches_records_scan_and_merges_summary(mock_run_dalfox, 
     assert state["scans"][0]["id"] == "S-001"
     assert state["scans"][0]["outcome"] == "none"
     assert state["scans"][0]["duration_s"] >= 0
-    mock_run_dalfox.assert_called_once_with("xss-search", "params", "original", "S-001")
+    called_args, called_kwargs = mock_run_dalfox.call_args
+    assert called_args == ("xss-search", "params", "original", "S-001")
+    assert called_kwargs["raw_dir"] == tmp_path / "S-001"
 
 
 @patch("agents.scanning.turn.run_fuxploider")

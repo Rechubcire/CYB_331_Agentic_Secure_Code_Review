@@ -290,7 +290,7 @@ def _execute_tool(name, tool_input, state, instance, raw_root, reason, focus):
             # verified, real constraint (see dalfox_wrapper.py), not a
             # guess. scan["id"] is still used as the run_id so the two
             # stay traceable to each other.
-            summary = run_dalfox(target_id, preset, instance, scan["id"])
+            summary = run_dalfox(target_id, preset, instance, scan["id"], raw_dir=scan["raw_dir"])
         except Exception as exc:
             return {"tool": name, "target_id": target_id, "error": str(exc)}
         result = finish_scan(scan, summary)
