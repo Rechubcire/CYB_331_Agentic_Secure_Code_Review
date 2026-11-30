@@ -79,7 +79,7 @@ def port_free(port: int = 3001) -> str | None:
 
 def check_scanners(run: Runner) -> list[str]:
     problems = []
-    for name, argv in (("sqlmap", ["sqlmap", "--version"]), ("dalfox", ["dalfox", "version"])):
+    for name, argv in (("sqlmap", ["sqlmap", "--version"]), ("dalfox", ["dalfox", "--version"])):
         res = _run(run, argv)
         if res is None or res.returncode != 0:
             problems.append(f"{name} does not run")
