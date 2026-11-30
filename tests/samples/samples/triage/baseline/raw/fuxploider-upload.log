@@ -1,0 +1,7 @@
+# SYNTHETIC sample shaped like fuxploider's log lines. Replace with a real run log.
+[INFO] - ### Starting detection of valid extensions ...
+[INFO] - Extension .pdf seems valid for this form.
+[INFO] - Extension .zip seems valid for this form.
+[INFO] - Extension .php seems valid for this form.
+[INFO] - Extension .html seems valid for this form.
+[INFO] - ### Ending detection of valid extensions.

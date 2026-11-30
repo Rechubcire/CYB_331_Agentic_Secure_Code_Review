@@ -1,0 +1,65 @@
+[
+ {
+  "tool": "sqlmap",
+  "target_id": "sqli-login",
+  "output_file": "raw/sqlmap-sqli-login.log",
+  "instance": 3000,
+  "build": "baseline",
+  "exit_code": 0
+ },
+ {
+  "tool": "sqlmap",
+  "target_id": "sqli-search",
+  "output_file": "raw/sqlmap-sqli-search.log",
+  "instance": 3000,
+  "build": "baseline",
+  "exit_code": 0
+ },
+ {
+  "tool": "dalfox",
+  "target_id": "xss-track",
+  "output_file": "raw/dalfox-xss-track.json",
+  "instance": 3000,
+  "build": "baseline",
+  "exit_code": 0
+ },
+ {
+  "tool": "browser",
+  "target_id": "xss-search",
+  "output_file": "raw/browser-xss-search.json",
+  "instance": 3000,
+  "build": "baseline",
+  "exit_code": 0
+ },
+ {
+  "tool": "browser",
+  "target_id": "xss-product",
+  "output_file": "raw/browser-xss-product.json",
+  "instance": 3000,
+  "build": "baseline",
+  "exit_code": 0
+ },
+ {
+  "tool": "fuxploider",
+  "target_id": "upload",
+  "output_file": "raw/fuxploider-upload.log",
+  "instance": 3000,
+  "build": "baseline",
+  "exit_code": 0
+ },
+ {
+  "tool": "upload-size",
+  "target_id": "upload",
+  "output_file": "raw/upload-size.json",
+  "instance": 3000,
+  "build": "baseline",
+  "exit_code": 0
+ },
+ {
+  "tool": "scoreboard",
+  "output_file": "raw/scoreboard-3000.json",
+  "instance": 3000,
+  "build": "baseline",
+  "exit_code": 0
+ }
+]
