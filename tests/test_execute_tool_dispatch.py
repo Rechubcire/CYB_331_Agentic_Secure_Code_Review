@@ -60,7 +60,9 @@ def test_run_dalfox_dispatches_records_scan_and_merges_summary(mock_run_dalfox, 
     assert state["scans"][0]["id"] == "S-001"
     assert state["scans"][0]["outcome"] == "none"
     assert state["scans"][0]["duration_s"] >= 0
-    mock_run_dalfox.assert_called_once_with("xss-search", "params", "original", "S-001")
+    called_args, called_kwargs = mock_run_dalfox.call_args
+    assert called_args == ("xss-search", "params", "original", "S-001")
+    assert called_kwargs["raw_dir"] == tmp_path / "S-001"
 
 
 @patch("agents.scanning.turn.run_fuxploider")
@@ -196,3 +198,41 @@ def test_current_build_never_raises_for_patched_instance():
     result = _current_build("patched")
     assert isinstance(result, str)
     assert result != ""
+
+
+def test_scan_budget_uses_state_limits_max_scans_when_present(tmp_path):
+    """controller/state.py's new_state() populates state["limits"]["max_scans"]
+    from the real config/settings.json -- that must win over this module's
+    own MAX_SCANS default."""
+    from unittest.mock import patch
+
+    state = _new_state()
+    state["limits"] = {"max_scans": 1}
+    with patch("agents.scanning.turn.run_sqlmap") as mock_sqlmap:
+        mock_sqlmap.return_value = {
+            "injectable": [], "dbms": None, "tables_count": None, "outcome": "none",
+        }
+        first = _execute_tool(
+            "run_sqlmap", {"target_id": "sqli-search", "preset": "confirm"},
+            state, "original", tmp_path, "reason", [],
+        )
+        second = _execute_tool(
+            "run_sqlmap", {"target_id": "sqli-search", "preset": "confirm"},
+            state, "original", tmp_path, "reason", [],
+        )
+    assert "error" not in first
+    assert second == {"error": "scan budget used up"}
+    assert len(state["scans"]) == 1
+
+
+def test_scan_budget_falls_back_to_module_default_without_state_limits(tmp_path):
+    """A turn-local _new_state() has no "limits" key -- MAX_SCANS still
+    applies as before (regression check for existing standalone callers)."""
+    state = _new_state()
+    assert "limits" not in state
+    state["counters"]["scans"] = MAX_SCANS
+    result = _execute_tool(
+        "run_sqlmap", {"target_id": "sqli-search", "preset": "confirm"},
+        state, "original", tmp_path, "reason", [],
+    )
+    assert result == {"error": "scan budget used up"}

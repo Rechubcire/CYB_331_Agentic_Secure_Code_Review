@@ -40,3 +40,20 @@ def test_run_sqlmap_handles_timeout(mock_run):
     mock_run.side_effect = sp.TimeoutExpired(cmd="sqlmap", timeout=1, output="", stderr="")
     with pytest.raises(TimeoutError):
         run_sqlmap("sqli-search", "confirm", "original", "/tmp")
+
+
+@patch("agents.scanning.sqlmap_wrapper.parse_sqlmap_output")
+@patch("agents.scanning.sqlmap_wrapper.subprocess.run")
+def test_run_sqlmap_persists_raw_output_to_raw_dir(mock_run, mock_parse, tmp_path):
+    mock_run.return_value = sp.CompletedProcess(
+        args=["sqlmap"], returncode=0, stdout="some stdout", stderr="some stderr",
+    )
+    mock_parse.return_value = {
+        "injectable": [], "dbms": None, "tables_count": None, "outcome": "none",
+    }
+    run_sqlmap("sqli-search", "confirm", "original", tmp_path)
+    out_file = tmp_path / "out.txt"
+    assert out_file.exists()
+    content = out_file.read_text(encoding="utf-8")
+    assert "some stdout" in content
+    assert "some stderr" in content
