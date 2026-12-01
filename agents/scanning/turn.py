@@ -372,7 +372,7 @@ def run_scanning_turn(
         model = os.getenv("DEV_MODEL")
         if not model:
             raise ValueError("DEV_MODEL is not configured")
-        client = Anthropic(timeout=120.0, max_retries=1)
+        client = Anthropic(timeout=300.0, max_retries=2)  # replies up to MAX_TOKENS
     else:
         model = os.getenv("DEV_MODEL", "test-model")
 
