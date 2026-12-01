@@ -116,8 +116,11 @@ def write_patch(args: dict[str, Any], state: dict[str, Any], *, finding_id: str,
     if err:
         return _refuse(git, branch, err, log, finding_id)
 
-    diff = git.diff()
-    files = git.changed_files()
+    # Only the edited files: anything else a build or the server left dirty in
+    # the work copy must not end up in the diff, the guards or the commit.
+    edited = sorted({str(e["path"]).replace("\\", "/") for e in edits})
+    diff = git.diff_paths(edited)
+    files = git.changed_files_in(edited)
     if not files:
         return _refuse(git, branch, "the edits changed nothing", log, finding_id)
     for f in files:
@@ -129,7 +132,7 @@ def write_patch(args: dict[str, Any], state: dict[str, Any], *, finding_id: str,
 
     what = " ".join(str(explanation["what_changed"]).split())[:200]
     try:
-        commit = git.commit_all(f"{finding_id}: {what}")
+        commit = git.commit_paths(files, f"{finding_id}: {what}")
     except GitError as exc:
         return _refuse(git, branch, f"commit failed: {exc}", log, finding_id)
 

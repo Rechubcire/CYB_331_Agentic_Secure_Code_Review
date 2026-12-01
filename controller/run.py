@@ -161,7 +161,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         from controller.live import build_services
         from controller.preflight import run_preflight
-        problems = run_preflight(log)
+        problems = run_preflight(log, skip_work_copy=args.fresh)
         if problems:
             for p in problems:
                 print(f"preflight: {p}", file=sys.stderr)
@@ -177,8 +177,10 @@ def main(argv: list[str] | None = None) -> int:
     old_term = signal.signal(signal.SIGTERM, _on_sigterm)
     try:
         if args.fresh and not args.dry_run:
+            print("rebuilding work/juice-shop (make_work_copy.sh --fresh, takes a while) ...")
             subprocess.run(["bash", str(config.PROJECT_ROOT / "scripts" / "make_work_copy.sh"), "--fresh"],
                            check=True)
+            svc.extra.get("on_fresh_work_copy", lambda: None)()
         svc.instances.ensure_original()
         svc.instances.restart_original()
         svc.ensure_on_hardened()

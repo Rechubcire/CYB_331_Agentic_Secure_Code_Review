@@ -72,7 +72,7 @@ The original app scores about **8** as a baseline. A run also stops after 15 rou
 | Docker | 29.1.3; image `bkimminich/juice-shop:v20.4.0` |
 | Node.js | 22.23.5, via nvm |
 | npm | 11.21.3 |
-| Python | 3.12.3, in a venv with `anthropic`, `python-dotenv`, `playwright`, `pytest` |
+| Python | 3.12.3, in a venv with `anthropic`, `python-dotenv`, `playwright`, `pydantic`, `requests`, `pytest` |
 | sqlmap | 1.8.4 stable, from apt |
 | Dalfox | 3.3.0 via Snap (revision 1767) |
 | fuxploider | Commit `75a81fffc784205b23a9237be7ef295ddbcc6ab2`, in its own venv |
@@ -119,7 +119,7 @@ git clone https://github.com/almandin/fuxploider.git ~/tools/fuxploider
 
 # 6. Python environment + headless Chromium
 python3 -m venv .venv
-.venv/bin/pip install anthropic python-dotenv playwright
+.venv/bin/pip install anthropic python-dotenv playwright pydantic requests pytest
 .venv/bin/playwright install --with-deps chromium
 
 # 7. API key
@@ -128,30 +128,40 @@ cp .env.example .env            # then fill in ANTHROPIC_API_KEY and the model n
 
 ### Make the working copy (:3001)
 
-The agents patch a local copy of the Juice Shop **v20.4.0** source. It is the same version as the Docker image on `:3000`, so both start from identical code. The source ships inside this repo in `target/juice-shop/`, so no download is needed. Copy it fresh before every clean run:
+The agents patch a local copy of the Juice Shop **v20.4.0** source. It is the same version as the Docker image on `:3000`, so both start from identical code. The source ships inside this repo in `target/juice-shop/`, so no download is needed.
 
 ```bash
 cd ~/CYB_331_Agentic_Secure_Code_Review
-rm -rf work/juice-shop && mkdir -p work
-cp -r target/juice-shop work/juice-shop
-cd work/juice-shop
-git init -b main && git add -A && git commit -qm "Baseline: Juice Shop v20.4.0"
-git switch -c hardened
-npm install                     # builds frontend + server; takes a while
-PORT=3001 npm start             # leave running; open http://127.0.0.1:3001
+scripts/make_work_copy.sh          # copies target/ to work/juice-shop, local git (main + hardened),
+                                   # npm install (builds frontend + server; 10+ minutes)
 ```
 
-_TODO: replace with `scripts/make_work_copy.sh` once it is committed._
+`scripts/make_work_copy.sh --fresh` deletes and recreates it. `scripts/reset_run.sh` puts an existing work copy back to the baseline between runs (stops `:3001`, restarts `:3000` for a clean scoreboard, resets `hardened` to `main`, deletes `fix/*` branches, rebuilds). `scripts/start_original.sh` starts the Docker instance on `127.0.0.1:3000` if it is not running.
+
+Check everything without Juice Shop or an API key:
+
+```bash
+.venv/bin/python -m pytest -q
+.venv/bin/python -m controller --dry-run     # fake model, tools and instances; should end "verdict: ready"
+```
 
 ## Running it
 
-With `:3000` (Docker) and `:3001` (working copy) both up:
-
 ```bash
 cd ~/CYB_331_Agentic_Secure_Code_Review
-docker restart juice-shop                 # clean scoreboard for the baseline
-.venv/bin/python -m controller            # TODO: final entry point and flags
+scripts/reset_run.sh                          # clean start (skip on the very first run)
+.venv/bin/python -m controller --model dev    # the controller starts :3001 itself
 ```
+
+| Option | Default | What it does |
+|---|---|---|
+| `--model dev\|demo` | `dev` | Uses `DEV_MODEL` or `DEMO_MODEL` from `.env` for every agent |
+| `--max-rounds N` | 15 | Overrides `limits.max_rounds` |
+| `--fresh` | off | Recreates `work/juice-shop` with `make_work_copy.sh --fresh` before starting |
+| `--dry-run` | off | Fake instances, tools, git and model: tests the loop with no Juice Shop or key |
+| `--metrics-only RUN_ID` | | Recomputes metrics and the report from a saved run (e.g. after filling in `review.csv`) |
+
+Limits, budget (`max_spend_usd`, `max_minutes`), timeouts and the per-model price table are in `config/settings.json`. Before starting, a preflight checks node, Docker and the image, the work copy, that port 3001 is free, the scanners, `.env` and the output folders, and stops with the reason if anything is missing. Ctrl-C is safe: `:3001` is stopped, patches exported and the report written.
 
 In a second terminal, watch the decisions as they happen:
 
@@ -161,18 +171,23 @@ tail -f logs/<run_id>.jsonl
 
 What you should see:
 
-1. Round 1 scans the original app and records the baseline score.
-2. The Orchestrator then calls triage, followed by fixes, largest penalty first. Each call is logged with its reason.
-3. Each fix is applied on `fix/<id>`, rebuilt, re-scanned on `:3001`, smoke-tested, and merged into `hardened` only if every check passes. A failed fix gets one retry, then the agent moves on.
-4. A readiness check re-scans the whole catalog; the run finishes **ready** or **not ready** with the reason.
+1. Round 1 scans every target on the original (`:3000`); round 2 triages it and records the baseline score (about 8).
+2. The Orchestrator then scans the patched copy and calls fixes, largest penalty first. Each call is logged with its reason.
+3. Each fix is applied on `fix/<id>-<attempt>`, rebuilt, re-scanned on `:3001`, smoke-tested, and merged into `hardened` only if every check passes. A failed fix gets one retry, then the agent moves on.
+4. A readiness check re-scans the whole catalog; the run finishes **ready** or **not ready** with the reason. Only the controller can declare it ready.
 
 Output:
 
 | File | Contents |
 |---|---|
-| `logs/<run_id>.jsonl` | One JSON line per event: LLM calls, tool requests, refusals, patches, verifications, scores |
-| `results/<run_id>/*.patch` | Verified fixes exported with `git format-patch main..hardened` |
-| `results/<run_id>/report.md` | Score history, findings, each fix's before/after explanation, metrics |
+| `logs/<run_id>.jsonl` | One JSON line per event: rounds, LLM calls, tool requests, refusals, patches, builds, verifications, scores |
+| `logs/<run_id>_state.json` | The whole run state (scans, fixes, scores, counters) |
+| `logs/<run_id>/patched_server.log` | Output of the `:3001` server |
+| `results/<run_id>/*.patch`, `PATCHES.md` | Verified fixes exported with `git format-patch main..hardened` |
+| `results/<run_id>/report.md` | Score per round, gates, findings, each fix's explanation and verify results, metrics, cost |
+| `results/<run_id>/review.csv` | One row per finding for the team's false-positive review |
+
+`results/` is gitignored so dry runs don't clutter the repo; add the final run with `git add -f results/<run_id>`.
 
 ## Results
 

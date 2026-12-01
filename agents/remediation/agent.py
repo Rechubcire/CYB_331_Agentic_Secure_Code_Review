@@ -62,7 +62,7 @@ class RemediationContext:
         if self.built_commit is None:
             try:
                 self.built_commit = self.git.rev_parse(HARDENED)
-            except GitError:
+            except (GitError, OSError):  # no work copy yet (e.g. before --fresh builds it)
                 self.built_commit = None
 
 
@@ -199,7 +199,7 @@ def run_remediation_turn(finding: Any, state: dict, attempt: int, last_failure: 
         try:
             response = client.beta.messages.create(
                 model=model, max_tokens=MAX_TOKENS,
-                betas=[llm.FALLBACK_BETA], extra_body=llm.FALLBACK_BODY,
+                **llm.fallback_kwargs(model),
                 system=[{"type": "text", "text": prompts.SYSTEM_PROMPT,
                          "cache_control": {"type": "ephemeral"}}],
                 tools=REMEDIATION_TOOLS, messages=messages)

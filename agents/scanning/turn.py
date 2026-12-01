@@ -28,6 +28,7 @@ from pathlib import Path
 from anthropic import Anthropic, APIError
 from dotenv import load_dotenv
 
+from agents.orchestrator.llm import fallback_kwargs_plain
 from agents.scanning.catalog import TARGET_CATALOG
 from agents.scanning.sqlmap_wrapper import run_sqlmap
 from agents.scanning.dalfox_wrapper import run_dalfox
@@ -65,6 +66,9 @@ MAX_LLM_CALLS_PER_TURN = 12
 # _max_scans() below. MAX_SCANS stays as the default for this module's own
 # turn-local _new_state(), which has no "limits" key.
 MAX_SCANS = 60
+
+# Output tokens per reply, thinking included.
+MAX_TOKENS = 8000
 
 SYSTEM_PROMPT = """\
 You are the Scanning Agent for a university software security lab.
@@ -248,9 +252,15 @@ def _tool_result_content_block(tool_use_id, summary):
 
 
 def _assistant_block(response):
+    """The assistant turn as sent back next request. Real SDK blocks are passed
+    back whole (thinking blocks must be returned unchanged, or the API may
+    reject the next request); plain test doubles keep the old text/tool_use path.
+    """
     content = []
     for block in response.content:
-        if block.type == "text":
+        if hasattr(block, "model_dump"):
+            content.append(block.model_dump(mode="json", exclude_none=True))
+        elif block.type == "text":
             content.append({"type": "text", "text": block.text})
         elif block.type == "tool_use":
             content.append({
@@ -381,7 +391,7 @@ def run_scanning_turn(
         model = os.getenv("DEV_MODEL")
         if not model:
             raise ValueError("DEV_MODEL is not configured")
-        client = Anthropic(timeout=120.0, max_retries=1)
+        client = Anthropic(timeout=300.0, max_retries=2)  # replies up to MAX_TOKENS
     else:
         model = os.getenv("DEV_MODEL", "test-model")
 
@@ -413,10 +423,13 @@ def run_scanning_turn(
         try:
             response = client.messages.create(
                 model=model,
-                max_tokens=1024,
+                # thinking counts toward max_tokens on current models; 1024
+                # could be used up before the model reaches its tool call
+                max_tokens=MAX_TOKENS,
                 system=SYSTEM_PROMPT,
                 tools=SCANNING_TOOLS,
                 messages=messages,
+                **fallback_kwargs_plain(model),
             )
         except APIError as exc:
             return {"calls": calls, "final_text": f"LLM API error: {exc}", "usage": usage}
