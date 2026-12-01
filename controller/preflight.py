@@ -79,10 +79,11 @@ def port_free(port: int = 3001) -> str | None:
 
 def check_scanners(run: Runner) -> list[str]:
     problems = []
-    for name, argv in (("sqlmap", ["sqlmap", "--version"]), ("dalfox", ["dalfox", "version"])):
-        res = _run(run, argv)
-        if res is None or res.returncode != 0:
-            problems.append(f"{name} does not run")
+    res = _run(run, ["sqlmap", "--version"])
+    if res is None or res.returncode != 0:
+        problems.append("sqlmap does not run")
+    if not shutil.which("dalfox"):  # presence only: dalfox's version subcommand differs by release
+        problems.append("dalfox is not on PATH")
     fux_python = Path.home() / "tools" / "fuxploider" / ".venv" / "bin" / "python"
     if not fux_python.exists():
         problems.append(f"fuxploider venv missing ({fux_python})")
@@ -137,12 +138,15 @@ def check_folders() -> list[str]:
 
 
 def run_preflight(log: EventLog | None = None, run: Runner = subprocess.run,
-                  work: Path | None = None, env_file: Path | None = None) -> list[str]:
+                  work: Path | None = None, env_file: Path | None = None,
+                  skip_work_copy: bool = False) -> list[str]:
+    """skip_work_copy: --fresh rebuilds work/juice-shop right after preflight."""
     log = log or NullLog()
     work = Path(work or config.WORK_DIR)
     env_file = Path(env_file or config.PROJECT_ROOT / ".env")
     problems: list[str] = []
-    for p in (check_node(run), check_docker(run), check_work_copy(run, work), port_free(),
+    for p in (check_node(run), check_docker(run),
+              None if skip_work_copy else check_work_copy(run, work), port_free(),
               check_env(env_file), check_budget()):
         if p:
             problems.append(p)

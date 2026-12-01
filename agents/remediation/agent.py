@@ -62,7 +62,7 @@ class RemediationContext:
         if self.built_commit is None:
             try:
                 self.built_commit = self.git.rev_parse(HARDENED)
-            except GitError:
+            except (GitError, OSError):  # no work copy yet (e.g. before --fresh builds it)
                 self.built_commit = None
 
 

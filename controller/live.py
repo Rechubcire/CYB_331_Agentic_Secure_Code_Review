@@ -42,9 +42,16 @@ def build_services(state: dict, log: EventLog) -> Services:
                         log=log, git=git)
 
     def scanning_turn(focus, instance, raw_root_, st):
+        # A "scan all" turn covers six targets that need 7+ scans between them, so
+        # it gets two tool calls per target instead of the one-target budget of 8.
+        tools = max(config.limit("max_steps_per_scan_call"), 2 * len(focus))
+        llm_calls = max(config.limit("max_llm_calls_per_turn"), tools + 4)
         return run_scanning_turn(focus, instance, raw_root_, state=st,
-                                 max_tool_calls=config.limit("max_steps_per_scan_call"),
-                                 max_llm_calls=config.limit("max_llm_calls_per_turn"))
+                                 max_tool_calls=tools, max_llm_calls=llm_calls)
+
+    def on_fresh_work_copy() -> None:
+        # make_work_copy.sh --fresh rebuilt hardened from scratch (npm install builds it)
+        rctx.built_commit = git.rev_parse(HARDENED)
 
     def ensure_on_hardened() -> None:
         if git.current_branch() != HARDENED:
@@ -64,7 +71,7 @@ def build_services(state: dict, log: EventLog) -> Services:
             raise RuntimeError(res.stderr.strip()[-400:])
         return res.stdout.strip()
 
-    return Services(
+    svc = Services(
         log=log, triage=triage, orchestrator=orchestrator, instances=instances, smoke=smoke,
         raw_root=raw_root, scanning_turn=scanning_turn,
         remediate=lambda finding, st: remediate(finding, st, ctx=rctx),
@@ -75,3 +82,5 @@ def build_services(state: dict, log: EventLog) -> Services:
         rebuild_hardened=rebuild_hardened,
         export_patches=export_patches,
     )
+    svc.extra["on_fresh_work_copy"] = on_fresh_work_copy
+    return svc
