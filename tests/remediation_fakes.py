@@ -78,8 +78,15 @@ class FakeGit:
             name_only = bool(rest) and rest[0] == "--name-only"
             if name_only:
                 rest = rest[1:]
+            paths = None
+            if "--" in rest:
+                i = rest.index("--")
+                rest, paths = rest[:i], rest[i + 1:]
             base = self.branches[rest[0]] if rest else self.branches[self.head]
             cur = self.working()
+            if paths is not None:
+                base = {p: v for p, v in base.items() if p in paths}
+                cur = {p: v for p, v in cur.items() if p in paths}
             if name_only:
                 return _done("\n".join(self._changed(base, cur)))
             return _done(self._diff(base, cur))
@@ -88,12 +95,14 @@ class FakeGit:
                 name, start = args[2], args[3]
                 if name in self.branches:
                     return _done(rc=128, err="already exists")
-                if self._dirty():
+                if self.branches[start] != self.branches[self.head] and self._dirty():
                     return _done(rc=1, err="local changes would be overwritten")
+                dirty = {p: v for p, v in self.working().items()
+                         if v != self.branches[self.head].get(p)}
                 self.branches[name] = dict(self.branches[start])
                 self.shas[name] = self.shas[start]
                 self.head = name
-                self._write(self.branches[name])
+                self._write({**self.branches[name], **dirty})  # like git: dirty edits come along
                 return _done()
             if args[1] not in self.branches:
                 return _done(rc=128, err="invalid reference")
@@ -109,7 +118,13 @@ class FakeGit:
             return _done()
         if cmd == "commit":
             self.n += 1
-            self.branches[self.head] = self.working()
+            if "--" in args:
+                only = args[args.index("--") + 1:]
+                snap = dict(self.branches[self.head])
+                snap.update({p: v for p, v in self.working().items() if p in only})
+                self.branches[self.head] = snap
+            else:
+                self.branches[self.head] = self.working()
             self.shas[self.head] = f"sha{self.n}"
             self.commits.append((self.head, args[2]))
             return _done()

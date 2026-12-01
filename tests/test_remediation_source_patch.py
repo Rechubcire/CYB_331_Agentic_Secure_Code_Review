@@ -169,6 +169,18 @@ def test_refuses_wrong_finding_or_missing_explanation(git):
     assert "what_was_wrong" in out["error"]
 
 
+def test_other_dirty_files_stay_out_of_the_diff_and_commit(work, git):
+    g, fake = git
+    (work / "package.json").write_text('{"touched": "by the build"}\n', encoding="utf-8")
+    state = {}
+    out = patch(state, g, [{"path": "routes/fileUpload.ts", "old": "  next()\n",
+                            "new": "  return next()\n"}])
+    assert out["files"] == ["routes/fileUpload.ts"]
+    committed = fake.branches[f"fix/{FID}-1"]
+    assert committed["package.json"] == fake.branches["hardened"]["package.json"]
+    assert "return next()" in committed["routes/fileUpload.ts"]
+
+
 def test_second_patch_in_same_attempt_replaces_the_first(git):
     g, fake = git
     state = {}

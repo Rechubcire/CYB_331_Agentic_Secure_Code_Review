@@ -84,6 +84,19 @@ class Git:
         """Throw away uncommitted edits to tracked files."""
         self.run("checkout", "--", *(paths or ["."]))
 
+    def diff_paths(self, paths: list[str]) -> str:
+        return self.run("diff", "--", *paths)
+
+    def changed_files_in(self, paths: list[str]) -> list[str]:
+        out = self.run("diff", "--name-only", "--", *paths)
+        return [line.strip() for line in out.splitlines() if line.strip()]
+
+    def commit_paths(self, paths: list[str], message: str) -> str:
+        """Commit only these files, whatever else the build left dirty."""
+        self.run("add", "--", *paths)
+        self.run("commit", "-m", message, "--", *paths)
+        return self.rev_parse()
+
     def commit_all(self, message: str) -> str:
         self.run("add", "-u")  # tracked files only: edits never create files
         self.run("commit", "-m", message)

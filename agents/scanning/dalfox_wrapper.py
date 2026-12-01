@@ -42,6 +42,9 @@ def run_dalfox(target_id, preset, instance, run_id):
     """
     DALFOX_OUTPUT_ROOT.mkdir(parents=True, exist_ok=True)
     output_path = DALFOX_OUTPUT_ROOT / f"{run_id}.json"
+    # Scan ids (S-001, ...) repeat every run: never read an earlier run's report
+    # if this dalfox run fails to write one.
+    output_path.unlink(missing_ok=True)
 
     argv = build_dalfox_command(target_id, preset, instance, output_path)
 
