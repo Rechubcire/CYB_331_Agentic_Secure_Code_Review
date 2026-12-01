@@ -138,6 +138,7 @@ def metrics_only(run_id: str) -> int:
     path = write_report(state, triage)
     cstate.save_state(state)
     print(f"report: {path}")
+    print(f"report (HTML): {path.with_suffix('.html')}")
     return 0
 
 
@@ -199,4 +200,5 @@ def main(argv: list[str] | None = None) -> int:
     print(f"verdict: {stop.get('verdict')}  ({stop.get('reason')})")
     print(f"score history: {state['score']['history']}")
     print(f"report: {Path(config.RESULTS_DIR) / state['run_id'] / 'report.md'}")
+    print(f"report (HTML): {Path(config.RESULTS_DIR) / state['run_id'] / 'report.html'}")
     return 0 if stop.get("verdict") == "ready" else 1

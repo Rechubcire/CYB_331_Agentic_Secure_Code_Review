@@ -48,6 +48,8 @@ def test_full_dry_run_reaches_ready_and_writes_everything(dirs, capsys):
     rows = list(csv.DictReader((out / "review.csv").open()))
     assert {r["finding_id"] for r in rows} >= {"sqli-login-email-cwe89", "upload-file-cwe770"}
     assert (out / "PATCHES.md").exists()
+    page = (out / "report.html").read_text()
+    assert '<strong class="ok">Verdict: ready</strong>' in page and "<h2>Verified fixes</h2>" in page
 
 
 def test_metrics_only_rebuilds_the_report(dirs):
@@ -56,6 +58,7 @@ def test_metrics_only_rebuilds_the_report(dirs):
     report.unlink()
     assert main(["--metrics-only", "dry-2"]) == 0
     assert "Verdict: ready" in report.read_text()
+    assert report.with_suffix(".html").exists()
 
 
 def test_too_few_rounds_stops_not_ready_with_a_report(dirs):

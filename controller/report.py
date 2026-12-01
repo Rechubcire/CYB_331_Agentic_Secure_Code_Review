@@ -1,4 +1,4 @@
-"""Run report (design doc Section 17): results/<run_id>/report.md and review.csv.
+"""Run report (design doc Section 17): results/<run_id>/report.md, report.html and review.csv.
 
 Each section is written on its own; a section that fails becomes
 "(not available)" and the report ends with "(report incomplete)". Never raises.
@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import json
+import sys
 from pathlib import Path
 from typing import Any, Callable
 
@@ -182,4 +183,9 @@ def write_report(state: dict, triage: Any) -> Path:
         write_review_csv(state, triage, out)
     except Exception:  # noqa: BLE001
         pass
+    try:
+        from controller.report_html import write_report_html
+        write_report_html(path)
+    except Exception as exc:  # noqa: BLE001 - report.md is already written
+        print(f"warning: report.html not written: {exc}", file=sys.stderr)
     return path
