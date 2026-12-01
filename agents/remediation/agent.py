@@ -199,7 +199,7 @@ def run_remediation_turn(finding: Any, state: dict, attempt: int, last_failure: 
         try:
             response = client.beta.messages.create(
                 model=model, max_tokens=MAX_TOKENS,
-                betas=[llm.FALLBACK_BETA], extra_body=llm.FALLBACK_BODY,
+                **llm.fallback_kwargs(model),
                 system=[{"type": "text", "text": prompts.SYSTEM_PROMPT,
                          "cache_control": {"type": "ephemeral"}}],
                 tools=REMEDIATION_TOOLS, messages=messages)

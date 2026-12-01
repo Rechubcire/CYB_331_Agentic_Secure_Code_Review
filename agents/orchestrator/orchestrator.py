@@ -83,8 +83,7 @@ class Orchestrator:
         response = self.client.beta.messages.parse(
             model=self.model,
             max_tokens=16000,
-            betas=[llm.FALLBACK_BETA],
-            extra_body=llm.FALLBACK_BODY,
+            **llm.fallback_kwargs(self.model),
             output_config={"effort": self.effort},
             system=[{"type": "text", "text": prompts.SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
             messages=[{"role": "user", "content": prompts.round_message(state, errors)}],
