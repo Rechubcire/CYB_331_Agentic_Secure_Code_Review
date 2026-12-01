@@ -79,11 +79,10 @@ def port_free(port: int = 3001) -> str | None:
 
 def check_scanners(run: Runner) -> list[str]:
     problems = []
-    res = _run(run, ["sqlmap", "--version"])
-    if res is None or res.returncode != 0:
-        problems.append("sqlmap does not run")
-    if not shutil.which("dalfox"):  # presence only: dalfox's version subcommand differs by release
-        problems.append("dalfox is not on PATH")
+    for name, argv in (("sqlmap", ["sqlmap", "--version"]), ("dalfox", ["dalfox", "--version"])):
+        res = _run(run, argv)
+        if res is None or res.returncode != 0:
+            problems.append(f"{name} does not run")
     fux_python = Path.home() / "tools" / "fuxploider" / ".venv" / "bin" / "python"
     if not fux_python.exists():
         problems.append(f"fuxploider venv missing ({fux_python})")

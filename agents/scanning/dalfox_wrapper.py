@@ -36,7 +36,7 @@ def build_dalfox_command(target_id, preset, instance, output_path):
     )
 
 
-def run_dalfox(target_id, preset, instance, run_id):
+def run_dalfox(target_id, preset, instance, run_id, raw_dir=None):
     """Run dalfox and return the Section 9.3 summary shape. Raises
     TimeoutError if dalfox does not finish within DALFOX_TIMEOUT_S.
     """
@@ -59,6 +59,12 @@ def run_dalfox(target_id, preset, instance, run_id):
         raise TimeoutError(f"dalfox timed out after {DALFOX_TIMEOUT_S}s") from exc
 
     report_text = output_path.read_text(encoding="utf-8") if output_path.exists() else ""
+
+    # Persisted for the Scanning->Triage envelope adapter: dalfox's own -o
+    # JSON lives outside raw_root (DALFOX_OUTPUT_ROOT -- see turn.py's own
+    # note on snap confinement), so copy it under raw_dir too when given one.
+    if raw_dir is not None:
+        Path(raw_dir).joinpath("out.txt").write_text(report_text, encoding="utf-8")
 
     return parse_dalfox_output(
         stdout=report_text,

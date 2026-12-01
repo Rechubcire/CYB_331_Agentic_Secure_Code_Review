@@ -337,3 +337,39 @@ def test_scan_budget_refuses_before_running_when_counters_at_max(monkeypatch, tm
     assert shared_state["scans"] == []
 
 
+
+
+def test_state_summary_excludes_other_instances_scans():
+    """A target scanned only on original must not look already-covered
+    when the LLM is asked to scan it on patched -- this was the real
+    bug: xss-search had 3 scans on :3000 and was never scanned on
+    :3001 across a full 14-round run, because this leak made every
+    later request for it on patched look redundant.
+    """
+    state = {
+        "scans": [
+            {"tool": "dalfox", "target_id": "xss-search", "preset_or_payload_id": "params",
+             "instance": "original", "outcome": "none"},
+            {"tool": "browser_check", "target_id": "xss-search", "preset_or_payload_id": "iframe-alert",
+             "instance": "original", "outcome": "finding"},
+        ],
+        "counters": {"scans": 2},
+    }
+    summary = turn_module._state_summary(["xss-search"], "patched", state)
+    assert summary["scans_so_far"] == []
+
+
+def test_state_summary_includes_only_matching_instance_scans():
+    state = {
+        "scans": [
+            {"tool": "dalfox", "target_id": "xss-search", "preset_or_payload_id": "params",
+             "instance": "original", "outcome": "none"},
+            {"tool": "browser_check", "target_id": "xss-search", "preset_or_payload_id": "iframe-alert",
+             "instance": "patched", "outcome": "finding"},
+        ],
+        "counters": {"scans": 2},
+    }
+    summary = turn_module._state_summary(["xss-search"], "patched", state)
+    assert summary["scans_so_far"] == [
+        {"tool": "browser_check", "target_id": "xss-search", "preset": "iframe-alert", "outcome": "finding"},
+    ]

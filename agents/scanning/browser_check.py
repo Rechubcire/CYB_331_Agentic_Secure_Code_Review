@@ -168,6 +168,14 @@ def run_browser_check(target_id, payload_id, instance, raw_dir=None):
                 page.goto(url, timeout=BROWSER_CHECK_TIMEOUT_MS, wait_until="networkidle")
             except Exception:
                 pass
+            # networkidle tracks network activity, not JS execution -- a
+            # failed <img> load can satisfy "no network for 500ms" a few ms
+            # before the browser actually dispatches its error event and
+            # runs onerror (which calls alert()). Confirmed live: the exact
+            # same payload/URL/listeners fired reliably once this wait was
+            # added, and consistently did not without it. Matches the
+            # xss-product branch above, which already waits before checking.
+            page.wait_for_timeout(1500)
             if not fired["value"]:
                 fired["value"] = _fallback_fired(page)
             _save_screenshot(page, raw_dir)
