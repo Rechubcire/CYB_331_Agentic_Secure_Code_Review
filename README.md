@@ -83,6 +83,11 @@ The catalog, with the source files a fix may touch and the challenges each targe
 
 ## Setup (Ubuntu 24.04)
 
+Step-by-step versions with the expected output after every command are in `docs/` (download them and open them in a browser; GitHub shows only their source):
+
+- [`docs/setup-guide.html`](docs/setup-guide.html): build the VM yourself, run it, read the results, troubleshoot
+- [`docs/vm-quick-start.html`](docs/vm-quick-start.html): import the ready-made VM export, add your API key, run
+
 Run everything as a normal user, not root.
 
 ```bash

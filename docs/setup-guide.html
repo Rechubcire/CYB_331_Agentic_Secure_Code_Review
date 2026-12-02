@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CYB 331 Setup and User Guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE   clear, procedural lab manual for a grader rebuilding the project on a clean VM
+   IDEA    a lab runbook: numbered steps you tick off, with the exact terminal and the expected output
+   PICTURE the system: four agents above a plain-Python controller, the original on :3000 and the patched copy on :3001 with its local git
+   COLOUR  same family as the CYB 334 guide: white page, ink, one red accent, dark code blocks
+   LAYOUT  sticky phase rail with progress on the left, one reading column on the right */
+:root {
+  --bg: #f4f5f7; --surface: #ffffff; --ink: #171a20; --muted: #59616d; --line: #dcdfe5;
+  --accent: #b0142c; --accent-soft: #fbeaed; --code-bg: #12161c; --code-ink: #e4e8ee;
+  --warn: #8a4b00; --warn-soft: #fff3df; --ok: #1d6b3a; --ok-soft: #e5f4ea;
+  --blue: #1f5fa8; --blue-soft: #e8f0fa;
+  --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1216; --surface: #171b21; --ink: #e6e9ed; --muted: #9ba4af; --line: #2a3038;
+    --accent: #ff5d72; --accent-soft: #2b161a; --code-bg: #0a0d11; --code-ink: #dfe4ea;
+    --warn: #ffb54d; --warn-soft: #2a2010; --ok: #6fd394; --ok-soft: #12261a;
+    --blue: #7fb2ee; --blue-soft: #122033; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1216; --surface: #171b21; --ink: #e6e9ed; --muted: #9ba4af; --line: #2a3038;
+  --accent: #ff5d72; --accent-soft: #2b161a; --code-bg: #0a0d11; --code-ink: #dfe4ea;
+  --warn: #ffb54d; --warn-soft: #2a2010; --ok: #6fd394; --ok-soft: #12261a;
+  --blue: #7fb2ee; --blue-soft: #122033; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 20px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 17px; line-height: 1.55; overflow-x: clip; }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+h1, h2, h3 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(1.8rem, 3.6vw, 2.5rem); font-weight: 800; letter-spacing: -0.01em; }
+h2 { font-size: 1.55rem; font-weight: 800; }
+h3 { font-size: 1.1rem; font-weight: 600; margin-top: 0.4em; }
+code { font-family: var(--font-mono); font-size: 0.86em; background: var(--accent-soft); padding: 0.05em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
+p { margin: 0 0 0.8em; }
+ul, ol { margin: 0 0 0.8em; padding-left: 1.3em; }
+li { margin: 0.2em 0; }
+
+.shell { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 40px; max-width: 1180px; margin: 0 auto; padding: 32px 24px 80px; }
+@media (max-width: 960px) { .shell { grid-template-columns: 1fr; gap: 20px; padding: 20px 16px 60px; } }
+
+.rail { position: sticky; top: 24px; align-self: start; display: grid; gap: 14px; max-height: calc(100vh - 48px); overflow-y: auto; }
+@media (max-width: 960px) { .rail { position: static; max-height: none; } }
+.rail-title { font-family: var(--font-display); font-weight: 800; font-size: 0.95rem; color: var(--muted); }
+.overall { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 8px; }
+.overall strong { font-family: var(--font-display); font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.bar { height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; }
+.bar > span { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.25s; }
+@media (prefers-reduced-motion: reduce) { .bar > span { transition: none; } }
+.phase-nav { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+@media (max-width: 960px) { .phase-nav { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); } }
+.phase-nav a { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 10px; border-radius: 8px; text-decoration: none; color: var(--ink); border: 1px solid transparent; }
+.phase-nav a:hover { background: var(--surface); border-color: var(--line); }
+.pn-name { font-weight: 600; font-size: 0.95rem; }
+.pn-count { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pn-sub { font-size: 0.8rem; color: var(--muted); grid-column: 1 / -1; }
+.phase-nav .bar { grid-column: 1 / -1; height: 3px; }
+.reset { font: inherit; font-size: 0.85rem; color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; cursor: pointer; justify-self: start; min-height: 40px; }
+.reset:hover { color: var(--ink); }
+
+main { max-width: 800px; min-width: 0; display: grid; gap: 48px; }
+main > *, .phase > *, ol.steps > *, .step > *, .step-body > *, .step-head label { min-width: 0; }
+header.intro { display: grid; gap: 14px; }
+.eyebrow { font-size: 0.9rem; font-weight: 700; color: var(--accent); }
+.lead { font-size: 1.12rem; color: var(--muted); max-width: 66ch; }
+
+.fig { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+.fig svg { display: block; width: 100%; height: auto; }
+.fig svg text { font-family: var(--font-body); fill: var(--ink); }
+.fig .mono { font-family: var(--font-mono); }
+.fig .muted { fill: var(--muted); }
+.fig .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+.fig .vm { fill: var(--bg); stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 6 5; }
+.fig .net { fill: var(--blue-soft); stroke: var(--blue); stroke-width: 1.2; }
+.fig .atk { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.8; }
+.fig .tgt { fill: var(--ok-soft); stroke: var(--ok); stroke-width: 1.8; }
+.fig .ids { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.8; }
+.fig .ctl { fill: var(--surface); stroke: var(--ink); stroke-width: 1.8; }
+.fig .wire { stroke: var(--ink); stroke-width: 2; fill: none; }
+.fig .dash { stroke: var(--muted); stroke-width: 1.5; fill: none; stroke-dasharray: 4 4; }
+.fig .arrowhead { fill: var(--ink); }
+figcaption { font-size: 0.9rem; color: var(--muted); padding: 8px 6px 2px; }
+
+.glance { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.glance div { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.glance b { display: block; font-family: var(--font-display); font-size: 1.25rem; }
+.glance span { color: var(--muted); font-size: 0.92rem; }
+
+section.phase { display: grid; gap: 16px; scroll-margin-top: 20px; }
+.phase-head { display: grid; gap: 6px; padding-bottom: 12px; border-bottom: 2px solid var(--ink); }
+.phase-head .meta { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill { font-size: 0.8rem; font-weight: 700; padding: 2px 9px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pill.neutral { background: var(--surface); color: var(--muted); border: 1px solid var(--line); }
+
+ol.steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.step { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: grid; gap: 10px; }
+.step.done { border-color: var(--ok); }
+.step-head { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; }
+.step-head input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--accent); cursor: pointer; }
+.step-head label { cursor: pointer; display: grid; gap: 2px; }
+.step-num { font-family: var(--font-mono); font-size: 0.78rem; color: var(--muted); }
+.step-title { font-family: var(--font-display); font-weight: 600; font-size: 1.08rem; }
+.step.done .step-title { color: var(--muted); }
+.step-body { padding-left: 34px; }
+@media (max-width: 520px) { .step-body { padding-left: 0; } }
+.step-body > *:last-child { margin-bottom: 0; }
+
+.term { display: inline-block; font-size: 0.78rem; font-weight: 700; padding: 1px 8px; border-radius: 5px; margin-bottom: 6px; background: var(--code-bg); color: var(--code-ink); }
+.term.b { background: var(--blue); color: #fff; }
+
+.callout { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 12px 14px; border-radius: 0 8px 8px 0; margin-bottom: 0.9em; }
+.callout.warn { border-color: var(--warn); background: var(--warn-soft); }
+.callout.ok { border-color: var(--ok); background: var(--ok-soft); }
+.callout > *:last-child { margin-bottom: 0; }
+.callout-label { font-weight: 700; font-size: 0.85rem; display: block; margin-bottom: 4px; color: var(--accent); }
+.callout.warn .callout-label { color: var(--warn); }
+.callout.ok .callout-label { color: var(--ok); }
+
+.code { position: relative; margin: 0 0 0.9em; }
+.code pre { margin: 0; background: var(--code-bg); color: var(--code-ink); padding: 14px 16px; padding-right: 74px; border-radius: 8px; overflow-x: auto; font-family: var(--font-mono); font-size: 0.82rem; line-height: 1.55; }
+.code .copy { position: absolute; top: 8px; right: 8px; font: 600 0.78rem var(--font-body); background: #2a313b; color: #e4e8ee; border: 0; border-radius: 5px; padding: 6px 10px; cursor: pointer; }
+.code .copy:hover { background: #3a434f; }
+.code.out pre { background: var(--surface); color: var(--ink); border: 1px dashed var(--line); padding-right: 16px; }
+.out-label { font-size: 0.8rem; font-weight: 700; color: var(--muted); display: block; margin-bottom: 4px; }
+.c { color: #8c97a6; }
+
+.tbl { overflow-x: auto; margin: 0 0 0.9em; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 700; background: var(--bg); white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td code { font-size: 0.82em; }
+.nw { white-space: nowrap; }
+@media (max-width: 600px) {
+  table { font-size: 13px; }
+  .stack thead { display: none; }
+  .stack tr { display: grid; padding-block: 10px; border-bottom: 1px solid var(--line); }
+  .stack td { display: flow-root; border: 0; padding: 3px 10px; padding-inline-start: calc(7.5em + 10px); text-align: start; }
+  .stack td::before { content: attr(data-l); float: inline-start; width: 7em; margin-inline-start: -7.5em; font-weight: 700; color: var(--muted); }
+  .stack td:empty { display: none; }
+}
+.tag { font-size: 0.78rem; font-weight: 700; padding: 1px 7px; border-radius: 99px; white-space: nowrap; }
+.tag.y { background: var(--ok-soft); color: var(--ok); }
+.tag.m { background: var(--warn-soft); color: var(--warn); }
+.tag.n { background: var(--accent-soft); color: var(--accent); }
+
+details { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; background: var(--bg); margin-bottom: 0.9em; }
+summary { cursor: pointer; font-weight: 600; min-height: 28px; }
+details[open] summary { margin-bottom: 8px; }
+footer { color: var(--muted); font-size: 0.88rem; border-top: 1px solid var(--line); padding-top: 16px; }
+</style>
+<script>new MutationObserver(function(){document.querySelectorAll('.stack td:not([data-l])').forEach(function(c){var i=0,p=c;while((p=p.previousElementSibling))i+=p.colSpan;var h=c.closest('table').rows[0].cells[i];c.setAttribute('data-l',h?h.textContent:'')})}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="shell">
+
+<nav class="rail" aria-label="Sections">
+  <div class="rail-title">Progress</div>
+  <div class="overall">
+    <div><strong id="ov-pct">0%</strong> <span class="pn-count" id="ov-count">0 of 0 steps</span></div>
+    <div class="bar"><span id="ov-bar"></span></div>
+  </div>
+  <ul class="phase-nav" id="phase-nav"></ul>
+  <button class="reset" id="reset" type="button">Clear all checkmarks</button>
+</nav>
+
+<main>
+<header class="intro">
+  <div class="eyebrow">CYB 331 Software Security · Final project, Track A (Agentic)</div>
+  <h1>Agentic Secure-Code Review: setup and user guide</h1>
+  <p class="lead">How to build the system on a clean Ubuntu 24.04 VM, run the scan → triage → fix → verify loop against our own local Juice Shop, read what it writes, and fix the problems you are most likely to hit. Tick each step as you finish it; your progress is saved in this browser.</p>
+
+  <figure class="fig" style="margin:0">
+    <svg viewBox="0 0 760 400" role="img" aria-labelledby="arch-t arch-d">
+      <title id="arch-t">System layout</title>
+      <desc id="arch-d">One Ubuntu VM holds four agents (Orchestrator, Scanning, Triage, Remediation) above a plain-Python controller. The controller runs every tool against two copies of Juice Shop v20.4.0: the original in Docker on 127.0.0.1:3000, never patched, and the patched working copy run with npm start on port 3001. The working copy has its own local git with main as the baseline, fix branches for attempts and hardened for verified fixes. It was copied once from target/juice-shop, which nobody edits. The only outside traffic during a run is the agents' HTTPS calls to the model API.</desc>
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="arrowhead" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+      <rect class="vm" x="8" y="8" width="600" height="384" rx="14"/>
+      <text x="24" y="32" font-size="13" font-weight="700" class="muted">Ubuntu 24.04 VM (NAT)</text>
+
+      <rect class="atk" x="24" y="44" width="134" height="64" rx="10"/>
+      <text x="36" y="66" font-size="14" font-weight="700">Orchestrator</text>
+      <text x="36" y="84" font-size="11" class="muted">one decision</text>
+      <text x="36" y="98" font-size="11" class="muted">per round</text>
+
+      <rect class="box" x="168" y="44" width="134" height="64" rx="10" style="stroke:var(--ink)"/>
+      <text x="180" y="66" font-size="14" font-weight="700">Scanning</text>
+      <text x="180" y="84" font-size="11" class="muted">sqlmap · Dalfox</text>
+      <text x="180" y="98" font-size="11" class="muted">fuxploider · browser</text>
+
+      <rect class="box" x="312" y="44" width="134" height="64" rx="10" style="stroke:var(--ink)"/>
+      <text x="324" y="66" font-size="14" font-weight="700">Triage</text>
+      <text x="324" y="84" font-size="11" class="muted">dedupe · CWE/OWASP</text>
+      <text x="324" y="98" font-size="11" class="muted">severity</text>
+
+      <rect class="box" x="456" y="44" width="134" height="64" rx="10" style="stroke:var(--ink)"/>
+      <text x="468" y="66" font-size="14" font-weight="700">Remediation</text>
+      <text x="468" y="84" font-size="11" class="muted">diff on fix/&lt;id&gt;</text>
+      <text x="468" y="98" font-size="11" class="muted">rebuild :3001</text>
+
+      <path class="dash" d="M91 108 V128 M235 108 V128 M379 108 V128 M523 108 V128"/>
+
+      <rect class="ctl" x="24" y="128" width="566" height="62" rx="10"/>
+      <text x="40" y="152" font-size="15" font-weight="700">Controller (plain Python, no LLM)</text>
+      <text x="40" y="174" font-size="12.5" class="muted">scope guard · runs every tool · verify · safety score + gates · JSONL log</text>
+
+      <path class="wire" d="M159 190 V218" marker-end="url(#ah)"/>
+      <path class="wire" d="M455 190 V218" marker-end="url(#ah)"/>
+
+      <rect class="ids" x="24" y="222" width="270" height="72" rx="10"/>
+      <text x="38" y="246" font-size="14.5" font-weight="700">Original · 127.0.0.1:3000</text>
+      <text x="38" y="266" font-size="12" class="muted">Docker juice-shop:v20.4.0</text>
+      <text x="38" y="283" font-size="12" class="muted">never patched · baseline scans</text>
+
+      <rect class="tgt" x="320" y="222" width="270" height="72" rx="10"/>
+      <text x="334" y="246" font-size="14.5" font-weight="700">Patched · 127.0.0.1:3001</text>
+      <text x="334" y="266" font-size="12" class="muted">npm start in work/juice-shop</text>
+      <text x="334" y="283" font-size="12" class="muted">every fix is verified here</text>
+
+      <rect class="box" x="24" y="312" width="270" height="64" rx="10"/>
+      <text x="38" y="334" font-size="13.5" font-weight="700" class="mono">target/juice-shop</text>
+      <text x="38" y="353" font-size="12" class="muted">untouched v20.4.0 source</text>
+      <text x="38" y="368" font-size="12" class="muted">copied once by make_work_copy.sh</text>
+      <path class="wire" d="M294 344 H316" marker-end="url(#ah)"/>
+
+      <rect class="net" x="320" y="312" width="270" height="64" rx="10"/>
+      <text x="334" y="330" font-size="12" font-weight="700" style="fill:var(--blue)">local git, never pushed</text>
+      <rect class="box" x="334" y="340" width="56" height="26" rx="6"/>
+      <text x="362" y="358" font-size="12" text-anchor="middle" class="mono">main</text>
+      <rect class="box" x="414" y="340" width="56" height="26" rx="6"/>
+      <text x="442" y="358" font-size="12" text-anchor="middle" class="mono">fix/*</text>
+      <rect class="tgt" x="494" y="340" width="84" height="26" rx="6"/>
+      <text x="536" y="358" font-size="12" text-anchor="middle" class="mono">hardened</text>
+      <path class="wire" d="M390 353 H410" marker-end="url(#ah)" style="stroke-width:1.5"/>
+      <path class="wire" d="M470 353 H490" marker-end="url(#ah)" style="stroke-width:1.5"/>
+
+      <path class="dash" d="M590 76 H640"/>
+      <rect class="box" x="640" y="44" width="112" height="64" rx="10"/>
+      <text x="696" y="70" font-size="14" font-weight="700" text-anchor="middle">Model API</text>
+      <text x="696" y="90" font-size="12" text-anchor="middle" class="muted">HTTPS only</text>
+      <text x="696" y="138" font-size="12" text-anchor="middle" class="muted">the only outside</text>
+      <text x="696" y="154" font-size="12" text-anchor="middle" class="muted">traffic during a run</text>
+    </svg>
+    <figcaption>Agents never run a tool or touch a file directly: they ask the controller, which checks scope and runs the wrapper. A fix is merged from <code>fix/*</code> into <code>hardened</code> only after the controller's own re-scan, scoreboard check and smoke tests all pass.</figcaption>
+  </figure>
+
+  <div class="glance">
+    <div><b>~1.5–2 h</b><span>first build, mostly npm install and the Playwright download</span></div>
+    <div><b>1 VM</b><span>Ubuntu 24.04, 4 CPU, 8 GB RAM, 40 GB disk, NAT</span></div>
+    <div><b>1 API key</b><span>Anthropic, with a monthly spend limit</span></div>
+    <div><b>$5 cap</b><span>default API spend per run, and 120 minutes at most</span></div>
+  </div>
+</header>
+
+<!-- ============ 0 ============ -->
+<section class="phase" id="start" data-phase="0 · Before you start" data-sub="Host, key, safety rules">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">~15 min</span></div>
+    <h2>0 · Before you start</h2>
+  </div>
+  <ol class="steps">
+    <li class="step" data-id="0-1">
+      <div class="step-head"><input type="checkbox" id="s0-1"><label for="s0-1"><span class="step-num">0.1</span><span class="step-title">Check the host machine</span></label></div>
+      <div class="step-body">
+        <ul>
+          <li>A hypervisor: VMware Workstation Pro, VMware Fusion, or VirtualBox 7.</li>
+          <li>At least 16 GB RAM on the host (8 GB goes to the VM; the Angular frontend build needs it) and about 45 GB free disk.</li>
+          <li>Internet access from the VM: for <code>apt</code>, <code>snap</code>, Docker Hub, npm, pip, and the model API during runs.</li>
+          <li>An Ubuntu 24.04 LTS ISO (desktop, x86-64). Python 3.12 ships with it, and the code targets 3.12.</li>
+        </ul>
+      </div>
+    </li>
+    <li class="step" data-id="0-2">
+      <div class="step-head"><input type="checkbox" id="s0-2"><label for="s0-2"><span class="step-num">0.2</span><span class="step-title">Get an Anthropic API key and two model IDs</span></label></div>
+      <div class="step-body">
+        <p>Create a key at <a href="https://console.anthropic.com/">console.anthropic.com</a> and set a monthly spend limit on the account first. You also need two model IDs: a cheaper one for testing (<code>DEV_MODEL</code>) and a stronger one for the demo (<code>DEMO_MODEL</code>). Every agent uses the same model for a whole run; <code>--model dev|demo</code> picks which.</p>
+        <p>The run's cost tracker has prices for the model IDs listed in <code>config/settings.json: prices_per_million_tokens</code>; pick your two from that list. Any other ID is counted at the most expensive rate, so the budget stops a run early rather than late.</p>
+      </div>
+    </li>
+    <li class="step" data-id="0-3">
+      <div class="step-head"><input type="checkbox" id="s0-3"><label for="s0-3"><span class="step-num">0.3</span><span class="step-title">Read the safety rules the code enforces</span></label></div>
+      <div class="step-body">
+        <div class="callout"><span class="callout-label">Our own local Juice Shop only</span>
+          <ul>
+            <li><strong>Two URLs.</strong> <code>controller/scope.py</code> refuses anything but <code>http://127.0.0.1:3000</code> and <code>http://127.0.0.1:3001</code>. Agents name a catalog target id (<code>sqli-login</code>, <code>xss-search</code>, …), never a URL. This is checked in code, not left to the prompt.</li>
+            <li><strong>No raw commands.</strong> The model picks a tool and a preset name (for example sqlmap <code>deep</code>). The flags live in <code>config/presets.json</code>, and every subprocess gets an argument list, never a shell string.</li>
+            <li><strong>Patches stay in <code>work/</code>.</strong> A diff may only touch <code>routes/</code>, <code>lib/</code>, <code>models/</code> or <code>frontend/src/app/</code> in <code>work/juice-shop</code>, on a <code>fix/</code> branch, at most 80 lines. Tests, data, <code>package.json</code> and the challenge-tracking code are off limits. <code>target/</code> is never edited, and the work copy's git is never pushed.</li>
+            <li><strong>No self-grading.</strong> The controller runs every verification and computes the score. The run can only end <em>ready</em> if every gate passed on the current <code>hardened</code> commit, whatever the Orchestrator says.</li>
+            <li><strong>Secrets.</strong> The API key lives only in <code>.env</code>, which is gitignored. The decision log replaces it with <code>[redacted]</code>.</li>
+          </ul>
+        </div>
+        <div class="callout warn"><span class="callout-label">Keep the VM on NAT</span><p>The Docker original is published on <code>127.0.0.1</code> only, but the patched copy on <code>:3001</code> is a plain <code>npm start</code> and listens on every interface of the VM. On a bridged adapter, anyone on your network could reach a deliberately vulnerable app.</p></div>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<!-- ============ 1 ============ -->
+<section class="phase" id="vm" data-phase="1 · Create the VM" data-sub="Ubuntu 24.04 + base packages">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">~30 min</span></div>
+    <h2>1 · Create the VM</h2>
+  </div>
+  <ol class="steps">
+    <li class="step" data-id="1-1">
+      <div class="step-head"><input type="checkbox" id="s1-1"><label for="s1-1"><span class="step-num">1.1</span><span class="step-title">Make a new Ubuntu 24.04 VM</span></label></div>
+      <div class="step-body">
+        <div class="tbl"><table>
+          <thead><tr><th>Setting</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td>CPU</td><td>4 cores</td></tr>
+            <tr><td>Memory</td><td>8 GB</td></tr>
+            <tr><td>Disk</td><td>40 GB</td></tr>
+            <tr><td>Network</td><td>NAT (both Juice Shop copies run inside the VM, so no extra adapters)</td></tr>
+          </tbody>
+        </table></div>
+        <p>Install Ubuntu with default options and create a normal user with <code>sudo</code> rights. Do not run the project as root.</p>
+      </div>
+    </li>
+    <li class="step" data-id="1-2">
+      <div class="step-head"><input type="checkbox" id="s1-2"><label for="s1-2"><span class="step-num">1.2</span><span class="step-title">Update and install base packages</span></label></div>
+      <div class="step-body">
+        <span class="term">VM terminal</span>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>sudo apt update && sudo apt upgrade -y
+sudo apt install -y git curl jq lsof build-essential python3-venv python3-pip
+python3 --version</pre></div>
+        <span class="out-label">Expect</span>
+        <div class="code out"><pre>Python 3.12.3</pre></div>
+        <p><code>lsof</code> is how <code>scripts/reset_run.sh</code> finds and stops a leftover <code>:3001</code> server. <code>jq</code> is optional; this guide uses it to read the JSON logs.</p>
+      </div>
+    </li>
+    <li class="step" data-id="1-3">
+      <div class="step-head"><input type="checkbox" id="s1-3"><label for="s1-3"><span class="step-num">1.3</span><span class="step-title">Take a snapshot (optional)</span></label></div>
+      <div class="step-body"><p>A snapshot named <em>clean-base</em> lets you roll back if a later install goes wrong.</p></div>
+    </li>
+  </ol>
+</section>
+
+<!-- ============ 2 ============ -->
+<section class="phase" id="docker" data-phase="2 · Docker + Node" data-sub="Runtime for both copies">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">~15 min</span></div>
+    <h2>2 · Docker and Node.js</h2>
+  </div>
+  <ol class="steps">
+    <li class="step" data-id="2-1">
+      <div class="step-head"><input type="checkbox" id="s2-1"><label for="s2-1"><span class="step-num">2.1</span><span class="step-title">Install Docker and join the docker group</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>sudo apt install -y docker.io
+sudo usermod -aG docker $USER</pre></div>
+        <p><strong>Log out and back in</strong> (or reboot) so the new group applies to every terminal. The controller calls <code>docker</code> without <code>sudo</code>.</p>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>docker info --format '{{.ServerVersion}}'
+docker pull bkimminich/juice-shop:v20.4.0</pre></div>
+        <p>The first line is the same check preflight runs; it should print a version number, not “permission denied”. The image is the original Juice Shop that runs on <code>:3000</code>.</p>
+      </div>
+    </li>
+    <li class="step" data-id="2-2">
+      <div class="step-head"><input type="checkbox" id="s2-2"><label for="s2-2"><span class="step-num">2.2</span><span class="step-title">Install Node.js 22 with nvm</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/master/install.sh | bash
+source ~/.bashrc
+nvm install 22
+npm install -g npm@11
+node --version && npm --version</pre></div>
+        <span class="out-label">Expect</span>
+        <div class="code out"><pre>v22.<span class="c">x.y</span>
+11.<span class="c">x.y</span></pre></div>
+        <div class="callout warn"><span class="callout-label">Upgrade npm to 11</span><p>Node 22 comes with npm 10. The team built with npm 11, and with npm 10 Juice Shop's frontend install can fail with <code>Cannot read properties of null (reading 'edgesOut')</code>. The upgrade goes into nvm's folder, so it needs no <code>sudo</code>.</p></div>
+        <p>Juice Shop v20.4.0 needs Node 22 to 26; both preflight and <code>make_work_copy.sh</code> refuse anything else. Node is only for the patched copy on <code>:3001</code>; the Docker original brings its own.</p>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<!-- ============ 3 ============ -->
+<section class="phase" id="project" data-phase="3 · Install the project" data-sub="Code, venv, Playwright">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">~15 min</span></div>
+    <h2>3 · Install the project</h2>
+  </div>
+  <ol class="steps">
+    <li class="step" data-id="3-1">
+      <div class="step-head"><input type="checkbox" id="s3-1"><label for="s3-1"><span class="step-num">3.1</span><span class="step-title">Put the code in your home folder</span></label></div>
+      <div class="step-body">
+        <p>Clone the repository if you have access (its default branch is <code>dev</code>):</p>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>git clone https://github.com/Rechubcire/CYB_331_Agentic_Secure_Code_Review.git \
+  ~/CYB_331_Agentic_Secure_Code_Review
+cd ~/CYB_331_Agentic_Secure_Code_Review</pre></div>
+        <p>Or unzip the submitted archive so the folder is <code>~/CYB_331_Agentic_Secure_Code_Review</code>, then make it a git repository once:</p>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>cd ~/CYB_331_Agentic_Secure_Code_Review
+git init -q</pre></div>
+        <div class="callout warn"><span class="callout-label">Why git init on an unzipped copy</span><p><code>make_work_copy.sh</code> asks git whether <code>work/</code> is ignored before it creates anything. In a folder that is not a git repository that check fails, and the script stops with <code>work/ is not gitignored</code>.</p></div>
+        <p>Every command from here on runs from this folder. The Juice Shop v20.4.0 source is already inside it, in <code>target/juice-shop/</code>, so nothing else needs downloading.</p>
+      </div>
+    </li>
+    <li class="step" data-id="3-2">
+      <div class="step-head"><input type="checkbox" id="s3-2"><label for="s3-2"><span class="step-num">3.2</span><span class="step-title">Create the Python environment</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>python3 -m venv .venv
+.venv/bin/pip install anthropic python-dotenv playwright pydantic requests pytest
+.venv/bin/python -c "import anthropic, dotenv, playwright, pydantic, requests; print('imports ok')"</pre></div>
+        <p>There is no <code>requirements.txt</code>; these six packages are the full list.</p>
+      </div>
+    </li>
+    <li class="step" data-id="3-3">
+      <div class="step-head"><input type="checkbox" id="s3-3"><label for="s3-3"><span class="step-num">3.3</span><span class="step-title">Install headless Chromium for the browser XSS check</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>.venv/bin/playwright install --with-deps chromium</pre></div>
+        <p><code>--with-deps</code> installs the system libraries Chromium needs, so it asks for your <code>sudo</code> password. Then run the same launch test preflight runs:</p>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>.venv/bin/python -c "
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p: p.chromium.launch(headless=True).close()
+print('chromium ok')"</pre></div>
+        <p>The browser check is what confirms XSS in Juice Shop's Angular pages, which Dalfox cannot see: it loads the page, injects a payload and watches whether it fires.</p>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<!-- ============ 4 ============ -->
+<section class="phase" id="scanners" data-phase="4 · Scanners" data-sub="sqlmap, Dalfox, fuxploider">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">~10 min</span></div>
+    <h2>4 · Install the scanners</h2>
+  </div>
+  <ol class="steps">
+    <li class="step" data-id="4-1">
+      <div class="step-head"><input type="checkbox" id="s4-1"><label for="s4-1"><span class="step-num">4.1</span><span class="step-title">sqlmap and Dalfox</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>sudo apt install -y sqlmap
+sudo snap install dalfox
+sqlmap --version
+dalfox --version</pre></div>
+        <p>Each should print a version. The team used sqlmap 1.8.4 (apt) and Dalfox 3.3.0 (snap). If <code>dalfox</code> is “command not found” right after the snap install, open a new terminal so <code>/snap/bin</code> is on your path.</p>
+      </div>
+    </li>
+    <li class="step" data-id="4-2">
+      <div class="step-head"><input type="checkbox" id="s4-2"><label for="s4-2"><span class="step-num">4.2</span><span class="step-title">fuxploider, pinned, in its own venv</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>git clone https://github.com/almandin/fuxploider.git ~/tools/fuxploider
+cd ~/tools/fuxploider
+git checkout 75a81fffc784205b23a9237be7ef295ddbcc6ab2
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cd ~/CYB_331_Agentic_Secure_Code_Review
+ls ~/tools/fuxploider/.venv/bin/python</pre></div>
+        <div class="callout warn"><span class="callout-label">The path is fixed</span><p>The wrapper and preflight both look for <code>~/tools/fuxploider/.venv/bin/python</code>. Install it anywhere else and preflight stops with <code>fuxploider venv missing</code>.</p></div>
+      </div>
+    </li>
+    <li class="step" data-id="4-3">
+      <div class="step-head"><input type="checkbox" id="s4-3"><label for="s4-3"><span class="step-num">4.3</span><span class="step-title">Know which tool covers which target</span></label></div>
+      <div class="step-body">
+        <div class="tbl"><table class="stack">
+          <thead><tr><th>Target id</th><th>Endpoint</th><th>Class</th><th>Tools</th></tr></thead>
+          <tbody>
+            <tr><td><code>sqli-login</code></td><td><code>POST /rest/user/login</code> (email)</td><td>SQLi, CWE-89</td><td>sqlmap</td></tr>
+            <tr><td><code>sqli-search</code></td><td><code>GET /rest/products/search?q=</code></td><td>SQLi, CWE-89</td><td>sqlmap</td></tr>
+            <tr><td><code>xss-search</code></td><td><code>/#/search?q=</code> (DOM)</td><td>XSS, CWE-79</td><td>Dalfox, browser check</td></tr>
+            <tr><td><code>xss-track</code></td><td><code>/#/track-result?id=</code></td><td>XSS, CWE-79</td><td>Dalfox, browser check</td></tr>
+            <tr><td><code>xss-product</code></td><td><code>PUT /api/Products/:id</code> description</td><td>XSS, CWE-79</td><td>browser check</td></tr>
+            <tr><td><code>upload</code></td><td><code>POST /file-upload</code> (field <code>file</code>)</td><td>Upload, CWE-434 / CWE-770</td><td>fuxploider (<code>types</code> and <code>size</code> presets)</td></tr>
+          </tbody>
+        </table></div>
+        <p>The catalog lives in <code>config/targets.json</code>, with the source files a fix may touch and the Juice Shop challenges each target maps to.</p>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<!-- ============ 5 ============ -->
+<section class="phase" id="juice" data-phase="5 · Configure + Juice Shop" data-sub=".env, :3000, the work copy">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">~20–30 min</span><span class="pill">Longest step</span></div>
+    <h2>5 · Configure it and build both Juice Shop copies</h2>
+  </div>
+  <ol class="steps">
+    <li class="step" data-id="5-1">
+      <div class="step-head"><input type="checkbox" id="s5-1"><label for="s5-1"><span class="step-num">5.1</span><span class="step-title">Fill in .env</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>cp .env.example .env
+chmod 600 .env
+nano .env</pre></div>
+        <div class="code out"><pre>ANTHROPIC_API_KEY=<span class="c">(your key)</span>
+DEV_MODEL=<span class="c">(a cheaper model ID, for testing)</span>
+DEMO_MODEL=<span class="c">(a stronger model ID, for the demo)</span></pre></div>
+        <p>Preflight needs all three, even for a <code>--model dev</code> run. Leave the other lines as they are: the URLs the code actually uses come from <code>config/settings.json</code>, and the <code>.env</code> copies are only for reference. Never commit this file.</p>
+      </div>
+    </li>
+    <li class="step" data-id="5-2">
+      <div class="step-head"><input type="checkbox" id="s5-2"><label for="s5-2"><span class="step-num">5.2</span><span class="step-title">Start the original on :3000</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>scripts/start_original.sh
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3000</pre></div>
+        <span class="out-label">Expect</span>
+        <div class="code out"><pre>original Juice Shop is up on http://127.0.0.1:3000
+200</pre></div>
+        <p>This creates the Docker container <code>juice-shop</code> from <code>bkimminich/juice-shop:v20.4.0</code>, published on <code>127.0.0.1</code> only, with <code>--restart unless-stopped</code>. Run again later, it just starts the existing container. It is never patched: it is what the baseline score is measured on. Open <code>http://127.0.0.1:3000</code> in the VM's browser if you want to see it.</p>
+      </div>
+    </li>
+    <li class="step" data-id="5-3">
+      <div class="step-head"><input type="checkbox" id="s5-3"><label for="s5-3"><span class="step-num">5.3</span><span class="step-title">Build the working copy for :3001</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>scripts/make_work_copy.sh</pre></div>
+        <span class="out-label">Expect</span>
+        <div class="code out"><pre>npm install (also builds frontend and server; can take 10+ minutes), log: …/work/npm-install.log
+Working copy created successfully on branch hardened.</pre></div>
+        <p>What the script does:</p>
+        <ol>
+          <li>Copies <code>target/juice-shop</code> to <code>work/juice-shop</code> (gitignored).</li>
+          <li>Makes a <strong>local</strong> git there: commits the baseline as <code>main</code> and creates <code>hardened</code> from it. It is never pushed anywhere.</li>
+          <li>Runs <code>npm install</code>, which also builds the server (<code>build/app.js</code>) and the Angular frontend. Output goes to <code>work/npm-install.log</code>, not the screen, so the terminal stays quiet for a long time.</li>
+        </ol>
+        <p>Running it a second time refuses with <code>Working copy already exists</code>. Use <code>--fresh</code> to delete and rebuild it.</p>
+      </div>
+    </li>
+    <li class="step" data-id="5-4">
+      <div class="step-head"><input type="checkbox" id="s5-4"><label for="s5-4"><span class="step-num">5.4</span><span class="step-title">Check the work copy</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>git -C work/juice-shop branch
+ls work/juice-shop/build/app.js</pre></div>
+        <span class="out-label">Expect</span>
+        <div class="code out"><pre>* hardened
+  main
+work/juice-shop/build/app.js</pre></div>
+        <p>These are exactly the things preflight checks. You do not need to start <code>:3001</code> yourself: the controller starts it with <code>npm start</code> and <code>PORT=3001</code> at the beginning of every run and stops it at the end.</p>
+        <details>
+          <summary>Optional: start :3001 by hand once</summary>
+          <div class="code"><button class="copy" type="button">Copy</button><pre>(cd work/juice-shop && PORT=3001 npm start)</pre></div>
+          <p>Wait for the server to report it is listening, open <code>http://127.0.0.1:3001</code>, then stop it with Ctrl-C. If it is still running when a real run starts, preflight stops with <code>port 3001 is already in use</code>.</p>
+        </details>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<!-- ============ 6 ============ -->
+<section class="phase" id="verify" data-phase="6 · Verify" data-sub="Tests, dry run, short live run">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">~15 min</span></div>
+    <h2>6 · Verify before a full run</h2>
+  </div>
+  <p>Go in this order. Each check needs a little more of the system than the one before it, so a failure points at one layer.</p>
+  <ol class="steps">
+    <li class="step" data-id="6-1">
+      <div class="step-head"><input type="checkbox" id="s6-1"><label for="s6-1"><span class="step-num">6.1</span><span class="step-title">Run the test suite (no Juice Shop, no key)</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>.venv/bin/python -m pytest -q</pre></div>
+        <span class="out-label">Expect (last line)</span>
+        <div class="code out"><pre>285 passed in <span class="c">…</span>s</pre></div>
+        <p>Every test uses fakes: a fake Anthropic client, fake git, fake instances and saved tool output in <code>tests/samples/</code>. 285 is the count on the current <code>dev</code> commit; a later commit may have more.</p>
+      </div>
+    </li>
+    <li class="step" data-id="6-2">
+      <div class="step-head"><input type="checkbox" id="s6-2"><label for="s6-2"><span class="step-num">6.2</span><span class="step-title">Run the whole loop with fakes</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>.venv/bin/python -m controller --dry-run</pre></div>
+        <p>A dry run swaps in fake instances, fake scanners, fake git and a scripted fake model. It needs no Docker, no work copy and no key, and it writes a real log, state file and report. It is the fastest way to see what a run looks like.</p>
+        <span class="out-label">Expect</span>
+        <div class="code out"><pre>run 2026-…T…-…-…  model dry-run-model  log …/logs/&lt;run_id&gt;.jsonl
+verdict: ready  (all readiness gates pass on hardened dry0007)
+score history: [8, 8, 8, 33, 58, 73, 81, 89, 97, 100, 100, 100]
+report: …/results/&lt;run_id&gt;/report.md
+report (HTML): …/results/&lt;run_id&gt;/report.html</pre></div>
+        <p>Open the report it names; section 8 of this guide explains each part. Delete dry-run folders from <code>logs/</code> and <code>results/</code> whenever you like; both are gitignored.</p>
+      </div>
+    </li>
+    <li class="step" data-id="6-3">
+      <div class="step-head"><input type="checkbox" id="s6-3"><label for="s6-3"><span class="step-num">6.3</span><span class="step-title">A short live run: preflight, scan, baseline score</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>.venv/bin/python -m controller --model dev --max-rounds 2</pre></div>
+        <p>This runs preflight, starts and restarts the original, starts <code>:3001</code>, then gives the Orchestrator two rounds. It normally uses them to scan every target on <code>:3000</code> and triage the results, which records the baseline score. It proves the key, the model ID, every scanner and both instances in one go. Expect 10–20 minutes, most of it sqlmap.</p>
+        <span class="out-label">Expect</span>
+        <div class="code out"><pre>run 2026-…  model <span class="c">(your DEV_MODEL)</span>  log …/logs/&lt;run_id&gt;.jsonl
+verdict: not_ready  (maximum rounds (2) reached)
+score history: [8]
+report: …/results/&lt;run_id&gt;/report.md
+report (HTML): …/results/&lt;run_id&gt;/report.html</pre></div>
+        <p><em>not_ready</em> is correct here: two rounds is not enough to fix anything. The baseline is about 8 out of 100. If preflight finds a problem it prints one <code>preflight: …</code> line per problem and exits with code 2 before any round runs; see <a href="#trouble">Troubleshooting</a>.</p>
+      </div>
+    </li>
+    <li class="step" data-id="6-4">
+      <div class="step-head"><input type="checkbox" id="s6-4"><label for="s6-4"><span class="step-num">6.4</span><span class="step-title">Put the lab back to a clean start</span></label></div>
+      <div class="step-body">
+        <div class="code"><button class="copy" type="button">Copy</button><pre>scripts/reset_run.sh</pre></div>
+        <span class="out-label">Expect (last line, after a few minutes of rebuilding)</span>
+        <div class="code out"><pre>ready: .venv/bin/python -m controller --model dev</pre></div>
+        <p>Do this before every run. Section 7.4 explains what it resets and why it matters.</p>
+      </div>
+    </li>
+  </ol>
+  <details>
+    <summary>Working on the Windows checkout instead of the VM</summary>
+    <p>The unit tests and the dry run also work on a Windows clone with Python 3.13. Only the paths change:</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre>py -3.13 -m venv .venv
+.venv\Scripts\pip install anthropic python-dotenv playwright pydantic requests pytest
+.venv\Scripts\python -m pytest -q
+.venv\Scripts\python -m controller --dry-run</pre></div>
+    <p>Real runs need the Ubuntu VM: the setup scripts are bash, Dalfox comes from snap, and the fuxploider path is a Linux home folder.</p>
+  </details>
+</section>
+
+<!-- ============ 7 ============ -->
+<section class="phase" id="run" data-phase="7 · Run it" data-sub="Two terminals, options, stopping">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">30–120 min per run</span></div>
+    <h2>7 · Run the scan → fix → verify loop</h2>
+  </div>
+  <ol class="steps">
+    <li class="step" data-id="7-1">
+      <div class="step-head"><input type="checkbox" id="s7-1"><label for="s7-1"><span class="step-num">7.1</span><span class="step-title">Start a run</span></label></div>
+      <div class="step-body">
+        <span class="term">Terminal A · run</span>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>cd ~/CYB_331_Agentic_Secure_Code_Review
+scripts/reset_run.sh
+.venv/bin/python -m controller --model demo</pre></div>
+        <span class="term b">Terminal B · watch the decisions live</span>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>cd ~/CYB_331_Agentic_Secure_Code_Review
+tail -f "$(ls -t logs/*.jsonl | head -1)" | jq -c 'select(.event|IN("round","patch","verify","score","refusal","error"))'</pre></div>
+        <p>Start Terminal B after Terminal A prints its <code>run … log …</code> line, so the newest log file is this run's. Without <code>jq</code>, plain <code>tail -f logs/&lt;run_id&gt;.jsonl</code> shows every event.</p>
+      </div>
+    </li>
+    <li class="step" data-id="7-2">
+      <div class="step-head"><input type="checkbox" id="s7-2"><label for="s7-2"><span class="step-num">7.2</span><span class="step-title">Know what you should see</span></label></div>
+      <div class="step-body">
+        <ol>
+          <li><strong>Startup.</strong> Preflight passes silently (only a bridged-network warning would print). The original on <code>:3000</code> is started if needed, then restarted so its scoreboard is clean. The work copy is switched to <code>hardened</code> and started on <code>:3001</code>.</li>
+          <li><strong>Baseline.</strong> Each round, the Orchestrator makes one decision with a one-line reason. It usually opens with <em>scan all</em> on <code>:3000</code>, then <em>triage</em>, which records the baseline score (about 8). It then scans and triages <code>:3001</code>, which starts out identical.</li>
+          <li><strong>Fix.</strong> It calls <em>remediate</em> on the open finding with the largest penalty first (critical SQLi before high XSS before medium and low). The Remediation Agent reads the relevant source, writes a diff on <code>fix/&lt;finding&gt;-&lt;attempt&gt;</code>, and the copy is rebuilt (server only, or the frontend too if a frontend file changed; that one takes minutes).</li>
+          <li><strong>Verify.</strong> The controller restarts <code>:3001</code> on a fresh database, re-runs the scanner that found the issue, checks the matching challenge stayed unsolved, and runs the smoke tests (log in, search for “apple”, upload a 2 kB PDF). Only if all three pass is the fix merged into <code>hardened</code> and the score goes up. A failed fix gets one more attempt with the failure details, then the agent moves on.</li>
+          <li><strong>Readiness.</strong> With nothing left to fix, the Orchestrator asks for a readiness check: the controller rebuilds <code>hardened</code> if needed, re-scans the whole catalog with its own strongest checks, runs the smoke tests and evaluates the four gates.</li>
+          <li><strong>End.</strong> On <em>finish</em>, or when a limit is hit, <code>:3001</code> is stopped, the verified fixes are exported as patch files, and the report is written as Markdown and as HTML. The last lines print the verdict, the score history and both report paths.</li>
+        </ol>
+        <div class="tbl"><table class="stack">
+          <thead><tr><th>Readiness gate</th><th>Passes when</th></tr></thead>
+          <tbody>
+            <tr><td><code>score</code></td><td>Safety score ≥ 85. Score = max(0, 100 − 25×critical − 15×high − 8×medium − 3×low), over confirmed, open findings on <code>:3001</code>.</td></tr>
+            <tr><td><code>no_critical_or_high</code></td><td>No confirmed critical or high finding is open.</td></tr>
+            <tr><td><code>full_rescan</code></td><td>Every catalog target was re-scanned on the current <code>hardened</code> build.</td></tr>
+            <tr><td><code>smoke_tests</code></td><td>Login, search and PDF upload all work on <code>:3001</code>.</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </li>
+    <li class="step" data-id="7-3">
+      <div class="step-head"><input type="checkbox" id="s7-3"><label for="s7-3"><span class="step-num">7.3</span><span class="step-title">Stop a run safely, and read the stop reason</span></label></div>
+      <div class="step-body">
+        <ul>
+          <li><strong>Ctrl-C once</strong> in Terminal A. The run stops with <code>interrupted</code>, <code>:3001</code> is stopped, verified fixes so far are exported, and the report is written.</li>
+          <li>If the terminal or VM died instead, run <code>scripts/reset_run.sh</code>. It stops anything left on <code>:3001</code> and puts the work copy back on a clean <code>hardened</code>.</li>
+        </ul>
+        <div class="tbl"><table class="stack">
+          <thead><tr><th>Stop reason in the output</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>all readiness gates pass on hardened …</code></td><td><strong>ready</strong>. The only way to get it. Exit code 0.</td></tr>
+            <tr><td><code>gates not passed: …</code></td><td>The Orchestrator finished, but the named gates failed on the last readiness check.</td></tr>
+            <tr><td><code>fixes were merged after the last readiness check</code></td><td>It finished without re-checking the newest <code>hardened</code>, so the old gates do not count.</td></tr>
+            <tr><td><code>finished without a readiness check (…)</code></td><td>It finished (or a hard limit made it finish) before any readiness check ran. The reason in brackets says why.</td></tr>
+            <tr><td><code>no score improvement for 3 rounds</code></td><td>Three fix or readiness rounds in a row after the baseline did not raise the best score.</td></tr>
+            <tr><td><code>budget used up (spend or time)</code></td><td>Hit <code>budget.max_spend_usd</code> ($5) or <code>budget.max_minutes</code> (120).</td></tr>
+            <tr><td><code>maximum rounds (15) reached</code></td><td>Hit <code>limits.max_rounds</code> or <code>--max-rounds</code>.</td></tr>
+            <tr><td><code>interrupted</code></td><td>Ctrl-C.</td></tr>
+            <tr><td><code>crash: …</code></td><td>Unexpected error. The trace is in the log as an <code>error</code> event with <code>where: main</code>.</td></tr>
+          </tbody>
+        </table></div>
+        <p>Exit codes: <code>0</code> ready, <code>1</code> not ready, <code>2</code> preflight failed.</p>
+      </div>
+    </li>
+    <li class="step" data-id="7-4">
+      <div class="step-head"><input type="checkbox" id="s7-4"><label for="s7-4"><span class="step-num">7.4</span><span class="step-title">Reset between runs</span></label></div>
+      <div class="step-body">
+        <p>The work copy keeps its <code>hardened</code> branch between runs. Without a reset, the next run starts from the last run's verified fixes, and its before/after numbers no longer describe one run.</p>
+        <div class="tbl"><table class="stack">
+          <thead><tr><th>Command</th><th>What it does</th><th>Time</th></tr></thead>
+          <tbody>
+            <tr><td class="nw"><code>scripts/reset_run.sh</code></td><td>Stops <code>:3001</code>, restarts <code>:3000</code> (clean scoreboard), resets <code>hardened</code> to <code>main</code>, deletes every <code>fix/*</code> branch, rebuilds server and frontend.</td><td>several min</td></tr>
+            <tr><td class="nw"><code>scripts/reset_run.sh --fresh</code></td><td>The same, but recreates <code>work/juice-shop</code> from <code>target/</code> with a new <code>npm install</code>.</td><td>10+ min</td></tr>
+            <tr><td class="nw"><code>--fresh</code> on the controller</td><td>Recreates the work copy at the start of the run itself.</td><td>10+ min</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </li>
+  </ol>
+
+  <h3>All options</h3>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>Option</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr><td class="nw"><code>--model dev|demo</code></td><td>Uses <code>DEV_MODEL</code> or <code>DEMO_MODEL</code> from <code>.env</code> for every agent (default <code>dev</code>).</td></tr>
+      <tr><td class="nw"><code>--max-rounds N</code></td><td>Overrides <code>limits.max_rounds</code> (15) for this run.</td></tr>
+      <tr><td class="nw"><code>--fresh</code></td><td>Rebuilds <code>work/juice-shop</code> with <code>make_work_copy.sh --fresh</code> before starting.</td></tr>
+      <tr><td class="nw"><code>--dry-run</code></td><td>Fake instances, tools, git and model. No Juice Shop, no key.</td></tr>
+      <tr><td class="nw"><code>--metrics-only RUN_ID</code></td><td>Recomputes the metrics and report of a saved run, for example after the false-positive review.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Settings you might tune</h3>
+  <p>In <code>config/settings.json</code>, except the scoring numbers (see the callout below the table).</p>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>Key</th><th>Default</th><th>Controls</th></tr></thead>
+    <tbody>
+      <tr><td><code>limits.max_rounds</code></td><td class="num">15</td><td>Orchestrator rounds per run</td></tr>
+      <tr><td><code>limits.no_improve_rounds</code></td><td class="num">3</td><td>Stop after this many fix rounds with no gain</td></tr>
+      <tr><td><code>limits.max_scans</code></td><td class="num">60</td><td>Scanning Agent scans per run (verify scans don't count)</td></tr>
+      <tr><td><code>limits.max_fix_attempts</code></td><td class="num">2</td><td>Attempts per finding</td></tr>
+      <tr><td><code>limits.max_diff_lines</code></td><td class="num">80</td><td>Largest patch allowed</td></tr>
+      <tr><td><code>budget.max_spend_usd</code></td><td class="num">5.0</td><td>API spend per run, from the price table</td></tr>
+      <tr><td><code>budget.max_minutes</code></td><td class="num">120</td><td>Wall-clock time per run</td></tr>
+      <tr><td><code>timeouts.build_frontend</code></td><td class="num">1200 s</td><td>Angular rebuild after a frontend fix</td></tr>
+      <tr><td><code>timeouts.boot</code></td><td class="num">120 s</td><td>Wait for an instance to answer</td></tr>
+      <tr><td><code>timeouts.sqlmap</code> etc.</td><td class="num">300 s</td><td>One scanner run</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout warn"><span class="callout-label">The score section of settings.json is not read</span><p><code>settings.json</code> has a <code>score</code> block (penalties and <code>ready: 85</code>), but the code does not use it. The penalties come from <code>PENALTY</code> in <code>agents/triage/catalog.py</code> and the threshold from <code>READY_THRESHOLD</code> in <code>controller/safety_score.py</code>. Change those if you need different scoring.</p></div>
+</section>
+
+<!-- ============ 8 ============ -->
+<section class="phase" id="results" data-phase="8 · Reading the results" data-sub="Report, patches, review, log">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">Reference</span></div>
+    <h2>8 · Reading the results</h2>
+  </div>
+
+  <h3>What a run writes</h3>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>File</th><th>Contents</th></tr></thead>
+    <tbody>
+      <tr><td><code>results/&lt;run_id&gt;/report.md</code></td><td>The run report: score per round, gates, findings, every verified fix with its explanation, what is still open, metrics, cost. Start here.</td></tr>
+      <tr><td><code>results/&lt;run_id&gt;/report.html</code></td><td>The same report as a styled page, converted from <code>report.md</code> in plain Python (no model call). Open it in a browser; print to PDF if needed. All text is escaped, so payloads in the evidence show as text and never run.</td></tr>
+      <tr><td><code>results/&lt;run_id&gt;/NNNN-*.patch</code></td><td>One file per verified fix, from <code>git format-patch main..hardened</code> in the work copy.</td></tr>
+      <tr><td><code>results/&lt;run_id&gt;/PATCHES.md</code></td><td>One row per patch: finding and files changed. Flags any file outside the allowed folders. Says <em>no verified fixes in this run</em> if there were none.</td></tr>
+      <tr><td><code>results/&lt;run_id&gt;/review.csv</code></td><td>One row per finding, for the team's false-positive review.</td></tr>
+      <tr><td><code>logs/&lt;run_id&gt;.jsonl</code></td><td>Decision log: one JSON object per event, in order.</td></tr>
+      <tr><td><code>logs/&lt;run_id&gt;_state.json</code></td><td>The whole run state: rounds, scans, fixes, scores, gates, counters, metrics.</td></tr>
+      <tr><td><code>logs/&lt;run_id&gt;_triage.json</code></td><td>The Triage Agent's findings and per-target coverage.</td></tr>
+      <tr><td><code>logs/&lt;run_id&gt;/raw/S-NNN/</code></td><td>Raw evidence of each scan (tool console output, reports). <code>raw/scans.jsonl</code> lists every scan with tool, preset, instance and outcome.</td></tr>
+      <tr><td><code>logs/&lt;run_id&gt;/patches/fix/*.diff</code></td><td>Every fix attempt's diff, including the ones that failed verification.</td></tr>
+      <tr><td><code>logs/&lt;run_id&gt;/patched_server.log</code></td><td>Output of the <code>:3001</code> server.</td></tr>
+    </tbody>
+  </table></div>
+  <p>The <code>run_id</code> is the local start time, for example <code>2026-11-30T13-20-05</code>. <code>logs/</code> and <code>results/</code> are both gitignored.</p>
+
+  <h3>The report, section by section</h3>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>Section</th><th>What it tells you</th></tr></thead>
+    <tbody>
+      <tr><td>Header</td><td>Model, verdict and stop reason, Juice Shop version, and the <code>hardened</code> commit the last readiness check measured.</td></tr>
+      <tr><td>Score per round</td><td>Round 0 is the baseline. Then every round: the Orchestrator's call, its reason, the outcome and the score after.</td></tr>
+      <tr><td>Readiness gates</td><td>Pass or FAIL for each of the four gates, with the detail (for example <code>0 critical, 0 high open</code>).</td></tr>
+      <tr><td>Findings</td><td>Every finding on <code>:3000</code> and <code>:3001</code>: class, target, CWE, OWASP 2025 category, severity, confirmed or suspected, which tools saw it, the matching challenge, and open or fixed.</td></tr>
+      <tr><td>Verified fixes</td><td>Per fix: what was wrong, what changed, why it closes the gap, files, patch file, and the three verify results.</td></tr>
+      <tr><td>Still open</td><td>Confirmed findings not fixed, with each attempt and why its verification failed.</td></tr>
+      <tr><td>Missed challenges</td><td>Related Juice Shop challenges that the scans on <code>:3000</code> never triggered, each with a <em>why: (team to fill in)</em> line.</td></tr>
+      <tr><td>Metrics</td><td>Baseline and final score, rounds, classes caught, findings per tool, false-positive rate, fix success, second-try fixes, mean time to remediate, coverage (share of the strict targets' challenges the scans triggered on <code>:3000</code>), refusals, scans, minutes.</td></tr>
+      <tr><td>Cost</td><td>Tokens in and out, spend in USD, and calls and spend per agent.</td></tr>
+    </tbody>
+  </table></div>
+
+  <details>
+    <summary>Example: score per round from a dry run</summary>
+    <p style="color:var(--muted);font-size:0.92rem">From a <code>--dry-run</code> (fake tools and model), so every fix passes and times are zero. A real run is slower and usually has some failed attempts.</p>
+    <div class="tbl"><table>
+      <thead><tr><th class="num">Round</th><th>Call</th><th>Outcome</th><th class="num">Score</th></tr></thead>
+      <tbody>
+        <tr><td class="num">0</td><td>baseline</td><td></td><td class="num">8</td></tr>
+        <tr><td class="num">1</td><td>scan all</td><td>8 scans on original, 7 with findings</td><td class="num"></td></tr>
+        <tr><td class="num">2</td><td>triage</td><td>7 new</td><td class="num">8</td></tr>
+        <tr><td class="num">3–4</td><td>scan all, triage</td><td>the same on patched</td><td class="num">8</td></tr>
+        <tr><td class="num">5</td><td>remediate sqli-login-email-cwe89</td><td>resolved</td><td class="num">33</td></tr>
+        <tr><td class="num">6</td><td>remediate sqli-search-q-cwe89</td><td>resolved</td><td class="num">58</td></tr>
+        <tr><td class="num">7</td><td>remediate xss-product-description-cwe79</td><td>resolved (attempt 2)</td><td class="num">73</td></tr>
+        <tr><td class="num">8–11</td><td>remediate the medium and low findings</td><td>resolved</td><td class="num">81 → 100</td></tr>
+        <tr><td class="num">12</td><td>readiness_check</td><td>gates pass</td><td class="num">100</td></tr>
+        <tr><td class="num">13</td><td>finish</td><td>ready</td><td class="num">100</td></tr>
+      </tbody>
+    </table></div>
+    <p>Read it as: two critical SQLi findings cost 25 each, so fixing them gives the biggest jumps. Each fix raises the score by its finding's penalty, and only the controller's readiness check can turn the run <em>ready</em>.</p>
+  </details>
+
+  <h3>False-positive review</h3>
+  <p>The false-positive rate shows <code>pending review</code> until a person has marked every row of <code>review.csv</code>. The file is never overwritten once it exists, so your edits are safe.</p>
+  <div class="code"><button class="copy" type="button">Copy</button><pre><span class="c"># 1. in results/&lt;run_id&gt;/review.csv, fill false_positive (yes / no) and reviewer on every row</span>
+<span class="c"># 2. recompute the metrics and rewrite report.md and report.html</span>
+.venv/bin/python -m controller --metrics-only &lt;run_id&gt;</pre></div>
+
+  <h3>Keeping a run as evidence</h3>
+  <p><code>results/</code> is gitignored so dry runs do not clutter the repo. Add the final run on purpose, on a branch, and open a pull request into <code>dev</code>:</p>
+  <div class="code"><button class="copy" type="button">Copy</button><pre>git add -f results/&lt;run_id&gt;</pre></div>
+  <p>The work copy's own <code>fix/*</code> and <code>hardened</code> branches never leave the VM; the patch files are the evidence.</p>
+
+  <h3>Querying the decision log</h3>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>Event</th><th>Written when</th></tr></thead>
+    <tbody>
+      <tr><td><code>preflight</code></td><td>Preflight finished: problems, network warning, which tools were found</td></tr>
+      <tr><td><code>run_start</code> / <code>run_end</code></td><td>Flags, model, git commit and limits / verdict, stop reason and metrics</td></tr>
+      <tr><td><code>instance</code></td><td><code>:3000</code> up or restarted, <code>:3001</code> up (with its commit) or stopped</td></tr>
+      <tr><td><code>orchestrator_decision</code></td><td>The decision and where it came from: <code>llm</code>, <code>llm_retry</code>, <code>fallback</code> or <code>rule</code></td></tr>
+      <tr><td><code>orchestrator_rejected</code></td><td>The model proposed something the policy refused, with the errors it was sent back</td></tr>
+      <tr><td><code>orchestrator_llm_error</code></td><td>API error or refusal; the round uses the fallback plan instead</td></tr>
+      <tr><td><code>round</code></td><td>One per round: action, target or finding, reason, outcome, score after</td></tr>
+      <tr><td><code>llm_call</code></td><td>Each model call, with token counts</td></tr>
+      <tr><td><code>triage_parse</code> / <code>triage_round</code></td><td>One tool output parsed / a triage round's summary</td></tr>
+      <tr><td><code>tool_request</code> / <code>decision</code></td><td>The Remediation Agent's tool calls / its final word on an attempt</td></tr>
+      <tr><td><code>patch</code></td><td>A diff applied on a <code>fix/</code> branch, and later <code>merged: true</code> into <code>hardened</code></td></tr>
+      <tr><td><code>build</code></td><td>A rebuild of the work copy: kind, ok or failed step, seconds</td></tr>
+      <tr><td><code>verify</code></td><td>The controller's verdict on a fix: re-scan, challenge, smoke, passed</td></tr>
+      <tr><td><code>score</code></td><td>Baseline recorded, or a readiness check's score and gates</td></tr>
+      <tr><td><code>finding</code></td><td>A finding left unresolved after its attempts, with the last failure</td></tr>
+      <tr><td><code>refusal</code></td><td>The controller or patcher refused an action, with the reason</td></tr>
+      <tr><td><code>error</code></td><td>Anything that went wrong, with where it happened</td></tr>
+    </tbody>
+  </table></div>
+  <div class="code"><button class="copy" type="button">Copy</button><pre><span class="c"># set once: the newest run</span>
+LOG="$(ls -t logs/*.jsonl | head -1)"
+
+<span class="c"># every round: what the Orchestrator chose and why</span>
+jq -c 'select(.event=="round") | {round, action, target_id, finding_id, reason, outcome, score_after}' "$LOG"
+
+<span class="c"># every fix verification</span>
+jq -c 'select(.event=="verify")' "$LOG"
+
+<span class="c"># rounds where the fallback plan decided instead of the model</span>
+jq -c 'select(.event=="orchestrator_decision" and .source=="fallback")' "$LOG"
+
+<span class="c"># refusals and errors only</span>
+jq -c 'select(.event=="refusal" or .event=="error")' "$LOG"
+
+<span class="c"># the final metrics</span>
+jq '.metrics' "${LOG%.jsonl}_state.json"</pre></div>
+</section>
+
+<!-- ============ 9 ============ -->
+<section class="phase" id="trouble" data-phase="9 · Troubleshooting" data-sub="Symptom → cause → fix">
+  <div class="phase-head">
+    <div class="meta"><span class="pill neutral">Reference</span></div>
+    <h2>9 · Troubleshooting</h2>
+  </div>
+  <p>Most messages below are printed by the code itself, so search this page for the text you see. After any failed or interrupted run, start the next one with <code>scripts/reset_run.sh</code>.</p>
+
+  <h3>Preflight stops the run (exit code 2)</h3>
+  <p>Each problem prints as <code>preflight: …</code>. All of them are listed at once, so fix them all before trying again.</p>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>You see</th><th>Cause</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td><code>node not found: nvm install 22</code></td><td>nvm is not loaded in this terminal.</td><td>Open a new terminal or <code>source ~/.bashrc</code>; run <code>nvm install 22</code> if needed.</td></tr>
+      <tr><td><code>node v… is not 22-26</code></td><td>Another Node version is active.</td><td><code>nvm use 22</code> (and <code>nvm alias default 22</code>).</td></tr>
+      <tr><td><code>docker daemon not reachable: … permission denied</code></td><td>The docker group is not active yet.</td><td>Log out and back in after step 2.1.</td></tr>
+      <tr><td><code>docker daemon not reachable</code> (anything else)</td><td>Docker is stopped.</td><td><code>sudo systemctl enable --now docker</code></td></tr>
+      <tr><td><code>docker image … missing and could not be pulled</code></td><td>No internet, or Docker Hub refused.</td><td><code>docker pull bkimminich/juice-shop:v20.4.0</code> by hand and read the error.</td></tr>
+      <tr><td><code>… has no local git: run scripts/make_work_copy.sh</code></td><td>The work copy was never built.</td><td>Step 5.3.</td></tr>
+      <tr><td><code>work copy has no main branch</code> / <code>no hardened branch</code></td><td>The work copy's git was changed by hand.</td><td><code>scripts/make_work_copy.sh --fresh</code></td></tr>
+      <tr><td><code>work copy has no node_modules</code> or <code>is not built (build/app.js missing)</code></td><td><code>npm install</code> did not finish.</td><td>Read <code>work/npm-install.log</code>, then <code>scripts/make_work_copy.sh --fresh</code>.</td></tr>
+      <tr><td><code>port 3001 is already in use: run scripts/reset_run.sh</code></td><td>A <code>:3001</code> server from an earlier run or a manual start is still up.</td><td>Run that script.</td></tr>
+      <tr><td><code>.env is missing ANTHROPIC_API_KEY, DEV_MODEL, DEMO_MODEL: fill in .env</code></td><td>Empty lines in <code>.env</code> (or no <code>.env</code>).</td><td>Step 5.1. Both model lines are needed, even for <code>--model dev</code>.</td></tr>
+      <tr><td><code>sqlmap does not run</code> / <code>dalfox does not run</code></td><td>Not installed, or <code>/snap/bin</code> not on the path.</td><td>Step 4.1, then a new terminal.</td></tr>
+      <tr><td><code>fuxploider venv missing (…/tools/fuxploider/.venv/bin/python)</code></td><td>Installed somewhere else, or its venv was not made.</td><td>Step 4.2, at exactly <code>~/tools/fuxploider</code>.</td></tr>
+      <tr><td><code>Playwright Chromium does not start</code></td><td>Browser or its system libraries missing.</td><td><code>.venv/bin/playwright install --with-deps chromium</code></td></tr>
+      <tr><td><code>… is not writable</code></td><td><code>logs/</code> or <code>results/</code> owned by root (a run started with <code>sudo</code>).</td><td><code>sudo chown -R $USER: .</code> and never run the controller with <code>sudo</code>.</td></tr>
+      <tr><td><code>budget.max_spend_usd and budget.max_minutes must be set …</code></td><td>Budget removed or set to 0.</td><td>Put numbers back in <code>config/settings.json</code>.</td></tr>
+      <tr><td><code>WARNING: network adapter looks bridged …</code></td><td>Only a warning; the run continues. The check expects a <code>10.0.x.x</code> address (VirtualBox NAT). VMware's NAT uses <code>192.168.x.x</code>, so VMware users see this even on NAT.</td><td>Confirm the VM's adapter is set to NAT in the hypervisor. If it is, ignore the warning.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Setup scripts</h3>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>You see</th><th>Cause</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td><code>Error: work/ is not gitignored in this repo; refusing …</code></td><td>The project folder is not a git repository (unzipped archive), or <code>.gitignore</code> is missing.</td><td><code>git init -q</code> in the project folder (step 3.1).</td></tr>
+      <tr><td><code>Working copy already exists. No changes made.</code></td><td><code>work/juice-shop</code> is already there.</td><td>Use <code>--fresh</code>, or <code>scripts/reset_run.sh</code> to reset it instead.</td></tr>
+      <tr><td><code>Error: Juice Shop v20.4.0 needs node 22-26 …</code></td><td>Wrong or no Node in this terminal.</td><td><code>nvm use 22</code></td></tr>
+      <tr><td><code>npm error Cannot read properties of null (reading 'edgesOut')</code> after <code>cd frontend &amp;&amp; npm install</code></td><td>An npm bug in how it works out the frontend's dependencies, most likely with the npm 10 that comes with Node 22.</td><td><code>npm install -g npm@11</code>, <code>npm cache verify</code>, then <code>scripts/make_work_copy.sh --fresh</code>.</td></tr>
+      <tr><td><code>Error: npm install failed. Last lines of …</code> (anything else)</td><td>Usually no network, or the VM ran out of memory during the Angular build.</td><td>Check the last lines; give the VM 8 GB; re-run with <code>--fresh</code>.</td></tr>
+      <tr><td><code>Error: Original Juice Shop source not found.</code></td><td><code>target/juice-shop</code> is missing from the copy.</td><td>Re-clone or re-unzip the project; nothing under <code>target/</code> may be deleted.</td></tr>
+      <tr><td><code>Error: http://127.0.0.1:3000 did not answer within 120 s</code></td><td>The container is slow or crashing.</td><td><code>docker logs juice-shop</code>; on a slow first start, run the script again.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>During a run</h3>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>You see</th><th>Cause</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td><code>crash: InstanceError('port 3001 is already in use by another process')</code></td><td>Something took <code>:3001</code> after preflight.</td><td><code>scripts/reset_run.sh</code></td></tr>
+      <tr><td><code>patched did not answer within 120 s</code></td><td><code>:3001</code> boots slowly, or the build is broken.</td><td>Read <code>logs/&lt;run_id&gt;/patched_server.log</code>. If it is just slow, raise <code>timeouts.boot</code>.</td></tr>
+      <tr><td>Refusal <code>:3001 is down</code></td><td>The patched server stopped mid-run.</td><td>Same log. The next verify or readiness step restarts it.</td></tr>
+      <tr><td><code>build</code> event with <code>ok: false</code></td><td>A patch does not compile, or the frontend build hit <code>timeouts.build_frontend</code>.</td><td>Expected now and then: the attempt fails and the copy is rebuilt from <code>hardened</code>. If every frontend build times out, raise the timeout or the VM's CPUs.</td></tr>
+      <tr><td><code>verify</code> with <code>smoke: false</code></td><td>The fix broke login, search or upload.</td><td>Expected for a bad patch; it is not merged, and the agent gets one retry.</td></tr>
+      <tr><td>Refusal <code>patch outside allowed files: …</code></td><td>The agent tried to edit a test, data, <code>package.json</code> or another blocked file.</td><td>The guard working as designed.</td></tr>
+      <tr><td>Refusal <code>no fix attempts left</code></td><td>Both attempts on that finding were used.</td><td>It stays in <em>Still open</em>.</td></tr>
+      <tr><td>Many <code>fallback</code> decisions</td><td>The model kept proposing invalid steps, refused, or the API failed (<code>orchestrator_llm_error</code>).</td><td>The run still progresses on the fixed plan: scan, triage, fix largest penalty, readiness check, finish. Check the error text for a bad key or model ID.</td></tr>
+      <tr><td><code>orchestrator_llm_error</code> or <code>error</code> events mentioning <code>AuthenticationError</code> or <code>NotFoundError</code></td><td>Wrong API key, or a model ID that does not exist.</td><td>Fix <code>.env</code>, reset, and run again.</td></tr>
+      <tr><td><code>gates not passed: full_rescan</code></td><td>A target was not re-scanned on the final <code>hardened</code> build, or a tool that found something earlier did not complete.</td><td>See the gate detail in the report; usually a scanner error in the readiness scans.</td></tr>
+      <tr><td><code>budget used up (spend or time)</code></td><td>Hit $5 or 120 minutes.</td><td>Raise <code>budget</code> in <code>config/settings.json</code>, or use the cheaper <code>dev</code> model while testing.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>After the run</h3>
+  <div class="tbl"><table class="stack">
+    <thead><tr><th>You see</th><th>Cause</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td><code>warning: … failed: …</code> after the verdict</td><td>One finishing step (stop <code>:3001</code>, metrics, export, report, save) failed; the others still ran.</td><td>The log has an <code>error</code> event with <code>where: finalize: …</code>.</td></tr>
+      <tr><td><code>(report incomplete)</code> at the end of the report</td><td>One section could not be built; it says <code>(not available)</code> with the error.</td><td>Re-run <code>--metrics-only &lt;run_id&gt;</code> after fixing the cause.</td></tr>
+      <tr><td><code>fp_rate: pending review</code></td><td><code>review.csv</code> has empty rows.</td><td>See <a href="#results">False-positive review</a>.</td></tr>
+      <tr><td><code>… touches …, outside PATCH_DIRS</code> from the export</td><td>A merged patch changed a file outside the allowed folders.</td><td>Should not happen (the patcher refuses these); review that patch by hand before using it.</td></tr>
+      <tr><td>Work copy left on a <code>fix/</code> branch</td><td>The run was killed mid-fix.</td><td>The next run switches back to <code>hardened</code> itself; <code>scripts/reset_run.sh</code> also cleans it up.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<footer>
+  CYB 331 · Agentic Secure-Code Review · Track A. Runs only against our own two local copies of OWASP Juice Shop v20.4.0 (© Bjoern Kimminich and contributors, MIT License). Overview and team roles: <code>README.md</code>. Using the ready-made VM instead: <code>docs/vm-quick-start.html</code>. Agent notes: <code>agents/scanning/README.md</code> and <code>agents/triage/README.md</code>.
+</footer>
+</main>
+</div>
+
+<script>
+{
+  const KEY = "cyb331-setup-guide-v1";
+  let state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { state = {}; }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+
+  const phases = Array.from(document.querySelectorAll("section.phase"));
+  const nav = document.getElementById("phase-nav");
+  phases.forEach(ph => {
+    const li = document.createElement("li");
+    li.innerHTML = '<a><span class="pn-name"></span><span class="pn-count"></span><span class="pn-sub"></span><span class="bar"><span></span></span></a>';
+    li.querySelector("a").setAttribute("href", "#" + ph.id);
+    li.querySelector(".pn-name").textContent = ph.getAttribute("data-phase");
+    li.querySelector(".pn-sub").textContent = ph.getAttribute("data-sub");
+    nav.appendChild(li);
+    ph._nav = li;
+  });
+
+  const refresh = () => {
+    let total = 0, done = 0;
+    phases.forEach(ph => {
+      const steps = ph.querySelectorAll(".step");
+      let d = 0;
+      steps.forEach(st => { if (st.classList.contains("done")) d++; });
+      total += steps.length; done += d;
+      const count = ph._nav.querySelector(".pn-count");
+      const bar = ph._nav.querySelector(".bar");
+      if (steps.length) {
+        count.textContent = d + "/" + steps.length;
+        bar.firstChild.style.width = (100 * d / steps.length) + "%";
+      } else {
+        count.textContent = "ref";
+        bar.style.display = "none";
+      }
+    });
+    const pct = total ? Math.round(100 * done / total) : 0;
+    document.getElementById("ov-pct").textContent = pct + "%";
+    document.getElementById("ov-count").textContent = done + " of " + total + " steps";
+    document.getElementById("ov-bar").style.width = pct + "%";
+  };
+
+  document.querySelectorAll(".step").forEach(st => {
+    const cb = st.querySelector(".step-head input");
+    const k = "step:" + st.getAttribute("data-id");
+    cb.checked = !!state[k];
+    st.classList.toggle("done", cb.checked);
+    cb.addEventListener("change", () => { state[k] = cb.checked; st.classList.toggle("done", cb.checked); save(); refresh(); });
+  });
+  refresh();
+
+  const resetBtn = document.getElementById("reset");
+  resetBtn.addEventListener("click", () => {
+    if (resetBtn.getAttribute("data-armed") !== "1") {
+      resetBtn.setAttribute("data-armed", "1"); resetBtn.textContent = "Click again to clear everything";
+      setTimeout(() => { resetBtn.removeAttribute("data-armed"); resetBtn.textContent = "Clear all checkmarks"; }, 3000);
+      return;
+    }
+    state = {}; save();
+    document.querySelectorAll(".step").forEach(st => { st.classList.remove("done"); st.querySelector(".step-head input").checked = false; });
+    resetBtn.removeAttribute("data-armed"); resetBtn.textContent = "Clear all checkmarks";
+    refresh();
+  });
+
+  document.querySelectorAll(".code .copy").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const text = btn.parentNode.querySelector("pre").innerText;
+      const ok = () => { btn.textContent = "Copied"; setTimeout(() => { btn.textContent = "Copy"; }, 1500); };
+      const fail = () => { btn.textContent = "Select and copy"; setTimeout(() => { btn.textContent = "Copy"; }, 2000); };
+      try { navigator.clipboard.writeText(text).then(ok, fail); } catch (e) { fail(); }
+    });
+  });
+}
+</script>
+</body>
+</html>
